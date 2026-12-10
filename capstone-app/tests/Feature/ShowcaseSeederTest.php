@@ -38,7 +38,7 @@ class ShowcaseSeederTest extends TestCase
 
         $prodi = User::query()->where('email', 'prodi@demo.test')->firstOrFail();
         foreach (['admin.dashboard', 'admin.teams.index', 'admin.topics.index', 'admin.lecturer-topics.index', 'admin.quotas.index', 'admin.plotting.index',
-            'admin.monitoring.progress', 'admin.monitoring.assessments', 'admin.reminders.index', 'admin.documents.index', 'admin.recap.index', 'admin.raw-scores.index',
+            'admin.monitoring.progress', 'admin.monitoring.assessments', 'admin.reminders.index', 'admin.recap.index', 'admin.raw-scores.index',
             'admin.students.index', 'admin.lecturers.index', 'admin.logs.index', 'admin.master-data.index', 'admin.indicators.index', 'admin.files.index'] as $route) {
             $this->actingAs($prodi)->get(route($route))->assertOk();
         }

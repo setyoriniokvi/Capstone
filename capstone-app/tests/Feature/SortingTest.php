@@ -51,10 +51,10 @@ class SortingTest extends TestCase
         $this->asAdmin()->get(route('admin.students.index', ['urut' => 'nama', 'arah' => 'desc']))
             ->assertSee('name="urut" value="nama"', false);
 
-        // Dosen, Master Data, Sinkronisasi Dokumen, Tim Mahasiswa, Reminder
+        // Dosen, Master Data, Sinkronisasi Google Drive (Konfigurasi), Tim Mahasiswa, Reminder
         $this->asAdmin()->get(route('admin.lecturers.index', ['urut' => 'kategori']))->assertOk()->assertSee('id="urut-dosen"', false);
         $this->asAdmin()->get(route('admin.logs.index', ['urut' => 'nama']))->assertOk()->assertDontSee('id="urut-log"', false);
-        $this->asAdmin()->get(route('admin.documents.index', ['urut' => 'tim']))->assertOk()->assertSee('id="urut-dokumen"', false);
+        $this->asAdmin()->get(route('admin.logs.index', ['tab' => 'drive', 'urut' => 'tim']))->assertOk()->assertSee('id="urut-dokumen"', false);
         $this->asAdmin()->get(route('admin.monitoring.progress', ['urut' => 'kategori', 'arah' => 'desc']))->assertOk()->assertSee('id="urut-progres"', false);
         $this->asAdmin()->get(route('admin.reminders.index', ['urut' => 'nama']))->assertOk()->assertSee('id="urut-pengiriman"', false);
         $this->asAdmin()->get(route('admin.teams.index', ['urut' => 'kategori']))->assertOk();

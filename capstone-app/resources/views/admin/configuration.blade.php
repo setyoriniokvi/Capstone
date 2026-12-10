@@ -1,8 +1,9 @@
-{{-- Menu Konfigurasi (per periode; admin prodi & admin fakultas di Dashboard Periode). Dua kartu:
-     WhatsApp (Fonnte) — token (terenkripsi; field berisi token saat ini, disensor titik, tombol mata untuk melihat) + nomor WhatsApp pengirim; kosong = periode ini tanpa nilai (tidak memakai .env).
-     Folder Google Drive Database — data yang sama dengan kartu di Pengaturan Periode (ubah di satu tempat, yang lain ikut).
-     Uji kirim WhatsApp tetap di Reminder Otomatis. Client ID / Client Secret Google Drive ada di kartu Koneksi Google Drive
-     (menu Sinkronisasi Dokumen). --}}
+{{-- Menu Konfigurasi (per periode; admin prodi & admin fakultas di Dashboard Periode):
+     1. WhatsApp (Fonnte) — token (terenkripsi; field berisi token saat ini, disensor titik, tombol mata untuk melihat) + nomor
+        WhatsApp pengirim; kosong = periode ini tanpa nilai (tidak memakai .env). Uji kirim tetap di Reminder Otomatis.
+     2. Koneksi Google Drive — mode OAuth / service account beserta kredensialnya.
+     3. Folder Google Drive Database — data yang sama dengan kartu di Pengaturan Periode (ubah di satu tempat, yang lain ikut).
+     Status sinkronisasi dokumen ada di menu Log (tab Log Sinkronisasi Drive). --}}
 @php
     $savedToken = $config?->fonnte_token;
     $documentMilestones = $period->milestones->where('kind', 'dokumen')->values();
@@ -30,6 +31,8 @@
                 </div>
             </form>
         </section>
+
+        @include('admin.configuration._drive-connection')
 
         {{-- Folder Google Drive Database: sama dengan kartu di Pengaturan Periode (milestones.drive_folder_id) --}}
         <form id="config-folder-form" method="POST" action="{{ route('admin.config.folders') }}">@csrf @method('PUT')</form>

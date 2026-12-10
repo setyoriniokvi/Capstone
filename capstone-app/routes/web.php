@@ -204,8 +204,7 @@ Route::middleware(['auth', 'role:admin,admin_prodi', 'admin.period'])->prefix('a
     Route::post('reminder/kirim-manual', [Admin\ReminderController::class, 'sendManual'])->middleware('throttle:5,1')->name('reminders.manual');
     Route::post('reminder/uji', [Admin\ReminderController::class, 'test'])->middleware('throttle:10,1')->name('reminders.test');
 
-    // F33 / F40 — status sinkronisasi dokumen
-    Route::get('dokumen', [Admin\DocumentController::class, 'index'])->name('documents.index');
+    // F33 / F40 — Koneksi & sinkronisasi Google Drive (tampil di menu Konfigurasi)
     Route::put('google-drive/kredensial', [Admin\DriveConnectionController::class, 'credentials'])->name('drive.credentials');
     Route::get('google-drive/hubungkan', [Admin\DriveConnectionController::class, 'connect'])->name('drive.connect');
     Route::get('google-drive/callback', [Admin\DriveConnectionController::class, 'callback'])->name('drive.callback');

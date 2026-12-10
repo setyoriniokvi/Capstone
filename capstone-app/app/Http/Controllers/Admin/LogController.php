@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AssessmentComponent;
+use App\Models\Document;
+use App\Models\DocumentVersion;
 use App\Models\MasterDataLog;
 use App\Models\Period;
 use App\Models\Team;
+use App\Services\DocumentService;
 use App\Services\MasterData\ProcessLogs;
 use App\Services\ScoreCalculator;
 use App\Services\TeamRegistration;
@@ -17,29 +20,65 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * Log (dulu menu "Master Data"; hanya dilihat), tab Log Mahasiswa / Log Dosen. Setiap proses di sistem
+ * Log (dulu menu "Master Data"; hanya dilihat), tab Log Mahasiswa / Log Dosen / Log Sinkronisasi Drive. Setiap proses di sistem
  * punya kartu sendiri dengan Cari | Sort | filter dan "Tampilkan [n] data" + ‹ › (parameter berawalan kunci kartu,
  * lihat App\Support\ProcessTable):
  *   Mahasiswa: Log Registrasi Tim · Pengajuan Topik · Log Bimbingan · Log Submission · Log Peer Review
  *   Dosen    : Status Dosen (pembimbing/penguji) · Pengajuan Topik Dosen · Log Penilaian
- * Kartu terakhir tiap tab: Log Perubahan Data (MasterDataLogger) — siapa, kapan, sebelum → sesudah.
+ * Kartu terakhir tab Mahasiswa & Dosen: Log Perubahan Data (MasterDataLogger) — siapa, kapan, sebelum → sesudah.
+ * Tab Log Sinkronisasi Drive (F39 / F40): status unggahan dokumen periode ini ke Google Drive; aksi coba ulang &
+ * hapus permanen di DocumentController.
  */
 class LogController extends Controller
 {
-    public function index(Request $request, TeamRegistration $registration, ScoreCalculator $calculator): View
+    public const TABS = ['mahasiswa' => 'Log Mahasiswa', 'dosen' => 'Log Dosen', 'drive' => 'Log Sinkronisasi Drive'];
+
+    public function index(Request $request, TeamRegistration $registration, ScoreCalculator $calculator, DocumentService $documents): View
     {
-        $tab = $request->input('tab') === 'dosen' ? 'dosen' : 'mahasiswa';
+        $tab = array_key_exists((string) $request->input('tab'), self::TABS) ? (string) $request->input('tab') : 'mahasiswa';
 
         $period = Period::workspace();
         $data = [];
         if ($period) {
-            $data = $tab === 'mahasiswa'
-                ? $this->studentCards($request, $period, $registration)
-                : $this->lecturerCards($request, $period, $calculator);
-            $data['changeLog'] = $this->changeLog($request, $tab);
+            $data = match ($tab) {
+                'mahasiswa' => $this->studentCards($request, $period, $registration) + ['changeLog' => $this->changeLog($request, $tab)],
+                'dosen' => $this->lecturerCards($request, $period, $calculator) + ['changeLog' => $this->changeLog($request, $tab)],
+                'drive' => $this->driveSyncCard($request, $period, $documents),
+            };
         }
 
-        return view('admin.logs.index', $data + ['tab' => $tab]);
+        return view('admin.logs.index', $data + ['tab' => $tab, 'tabs' => self::TABS]);
+    }
+
+    /** Log Sinkronisasi Drive: cari (file / pemilik / tim), filter status, urut (bawaan: unggahan terbaru di atas). */
+    private function driveSyncCard(Request $request, Period $period, DocumentService $documents): array
+    {
+        $inPeriod = fn ($q) => $q->whereHas('document.team', fn ($t) => $t->where('period_id', $period->id));
+        $query = DocumentVersion::query()->where($inPeriod)
+            ->with(['document.team', 'document.owner', 'document.milestone'])
+            ->when($request->filled('status'), fn ($q) => $q->where('sync_status', $request->string('status')))
+            ->when($request->filled('q'), function ($q) use ($request) {
+                $term = '%'.$request->string('q').'%';
+                $q->where(fn ($w) => $w->where('stored_name', 'like', $term)->orWhere('original_name', 'like', $term)
+                    ->orWhereHas('document', fn ($d) => $d->where('owner_email', 'like', $term)
+                        ->orWhereHas('owner', fn ($u) => $u->where('name', 'like', $term))
+                        ->orWhereHas('team', fn ($t) => $t->where('name', 'like', $term))));
+            });
+        $via = fn (string $select) => fn ($q, $dir) => $q->orderBy(Document::query()->selectRaw($select)
+            ->whereColumn('documents.id', 'document_versions.document_id')->limit(1), $dir);
+        Sorting::apply($query, $request, [
+            'diunggah' => 'created_at',
+            'nama' => $via('(select name from users where users.id = documents.owner_id)'),
+            'tim' => $via('(select name from teams where teams.id = documents.team_id)'),
+            'kategori' => 'sync_status',
+        ], 'diunggah', 'desc');
+
+        return [
+            'versions' => $query->paginate(PerPage::from($request))->withQueryString(),
+            'counts' => DocumentVersion::query()->where($inPeriod)->selectRaw('sync_status, count(*) as total')->groupBy('sync_status')->pluck('total', 'sync_status'),
+            'driveEnabled' => $documents->driveEnabled(),
+            'documentService' => $documents,
+        ];
     }
 
     /** Log Perubahan Data periode ini menurut tab (audience mahasiswa / dosen): Cari · Sort · filter kejadian. */

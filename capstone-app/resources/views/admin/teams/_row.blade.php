@@ -20,10 +20,14 @@
     @if ($team->screening === null)
         <span class="text-muted">—</span>
     @elseif ($fullScreening ?? false)
-        <p class="mb-2 font-medium {{ $failed ? 'text-bad-ink' : 'text-ok-ink' }}">{{ $failed ? "{$failed} syarat belum terpenuhi" : 'Semua syarat terpenuhi' }}</p>
+        @if ($failed)
+            <p class="mb-2 inline-flex rounded-md border border-bad-line bg-bad-tint px-2 py-0.5 font-medium text-bad-ink">{{ $failed }} syarat belum terpenuhi</p>
+        @else
+            <p class="mb-2 font-medium text-ok-ink">Semua syarat terpenuhi</p>
+        @endif
         @include('admin.teams._screening-list')
     @elseif ($failed)
-        <span class="font-medium text-bad-ink">{{ $failed }} syarat belum terpenuhi</span>
+        <span class="inline-flex rounded-md border border-bad-line bg-bad-tint px-2 py-0.5 font-medium text-bad-ink">{{ $failed }} syarat belum terpenuhi</span>
     @else
         <span class="font-medium text-ok-ink">Syarat terpenuhi</span>
     @endif

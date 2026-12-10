@@ -2,8 +2,10 @@
 
 namespace App\Http\Validation;
 
+use App\Models\Milestone;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /** Isian milestone (form milestone di halaman periode, juga milestone draf di halaman Periode baru). */
 final class MilestoneInput
@@ -11,7 +13,7 @@ final class MilestoneInput
     /**
      * Validasi & rapikan isian milestone; hasilnya siap disimpan ke tabel milestones.
      *
-     * @throws \Illuminate\Validation\ValidationException
+     * @throws ValidationException
      */
     public static function validate(array $input): array
     {
@@ -30,7 +32,9 @@ final class MilestoneInput
             'sort_order' => ['nullable', 'integer', 'between:0,999'],
             'allowed_types' => ['nullable', 'required_if:kind,dokumen', 'array'],
             'allowed_types.*' => [Rule::in(array_keys(config('capstone.document_file_types')))],
+            'max_size_mb' => ['nullable', 'integer', Rule::in(Milestone::SIZE_CHOICES)],
         ], [
+            'max_size_mb.in' => 'Pilih ukuran maksimal file dari daftar.',
             'allowed_types.required_if' => 'Pilih minimal satu tipe file untuk milestone pengumpulan dokumen.',
             'document_type.required_if' => 'Pilih jenis dokumen untuk milestone pengumpulan dokumen.',
             'due_at.after' => 'Deadline harus setelah waktu mulai.',
@@ -40,6 +44,7 @@ final class MilestoneInput
         $isDocument = $data['kind'] === 'dokumen';
         $data['document_type'] = $isDocument ? $data['document_type'] : null;
         $data['allowed_types'] = $isDocument ? array_values($data['allowed_types'] ?? []) : null;
+        $data['max_size_mb'] = $isDocument && isset($data['max_size_mb']) ? (int) $data['max_size_mb'] : Milestone::DEFAULT_SIZE_MB;
         $data['sort_order'] ??= 0;
 
         return $data;

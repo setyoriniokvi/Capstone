@@ -6,6 +6,7 @@ use App\Models\AssessmentComponent;
 use App\Support\PeriodContext;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Isian bentuk penilaian dosen (nama, penilai, jenis dokumen, jadwal pengisian opsional). Dipakai kartu "Jadwal pengisian
@@ -17,7 +18,7 @@ final class LecturerComponentInput
      * @param  bool  $uniqueLabel  cek nama unik di periode konteks (draf periode baru dicek terhadap data master yang disalin)
      * @return array{label: string, roles: list<string>, document_types: list<string>, opens_at: ?string, due_at: ?string}
      *
-     * @throws \Illuminate\Validation\ValidationException
+     * @throws ValidationException
      */
     public static function validate(array $input, ?AssessmentComponent $ignore = null, bool $uniqueLabel = true): array
     {

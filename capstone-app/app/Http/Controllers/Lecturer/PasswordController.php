@@ -7,7 +7,6 @@ use App\Models\ActivityLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
 
 /**
@@ -18,7 +17,7 @@ class PasswordController extends Controller
 {
     public function edit(Request $request): View
     {
-        return view('dosen.password', ['usesDefault' => self::usesDefault($request->user())]);
+        return view('dosen.password', ['usesDefault' => $request->user()->usesDefaultPassword()]);
     }
 
     public function update(Request $request): RedirectResponse
@@ -45,11 +44,5 @@ class PasswordController extends Controller
         ActivityLog::record('change_password');
 
         return redirect()->route('dosen.password.edit')->with('status', 'Password berhasil diganti.');
-    }
-
-    /** Akun masih memakai password default hasil impor. */
-    public static function usesDefault($user): bool
-    {
-        return $user->password && Hash::check((string) config('capstone.lecturer_default_password'), $user->password);
     }
 }

@@ -2,15 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Document;
 use App\Models\DocumentVersion;
 use App\Models\Team;
 use App\Models\TeamMember;
-use App\Models\User;
 use App\Services\DocumentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -19,21 +18,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class DocumentFileController extends Controller
 {
-    public static function canAccessDocument(User $user, Document $document): bool
-    {
-        return match ($user->role) {
-            'admin' => true,
-            'admin_prodi' => $user->canOpenPeriod($document->team->period_id),
-            'mahasiswa' => $document->team->members()->where('user_id', $user->id)->where('invite_status', 'diterima')->exists(),
-            'dosen' => $document->team->lecturers()->where('lecturer_id', $user->id)->exists(),
-            default => false,
-        };
-    }
-
     public function download(Request $request, DocumentVersion $version, DocumentService $documents): StreamedResponse
     {
         $document = $version->document;
-        abort_unless(self::canAccessDocument($request->user(), $document), 403, 'Anda tidak memiliki akses untuk dokumen ini.');
+        abort_unless($document->isAccessibleBy($request->user()), 403, 'Anda tidak memiliki akses untuk dokumen ini.');
         abort_if($document->state === 'dihapus', 404);
         $source = $documents->source($version);
         abort_if($source === null, 404, 'Revisi ini sudah digantikan revisi yang lebih baru.');
@@ -58,7 +46,7 @@ class DocumentFileController extends Controller
             }
         }, 200, [
             'Content-Type' => $version->mime ?: 'application/octet-stream',
-            'Content-Disposition' => \Symfony\Component\HttpFoundation\HeaderUtils::makeDisposition('inline', $version->stored_name, Str::ascii($version->stored_name)),
+            'Content-Disposition' => HeaderUtils::makeDisposition('inline', $version->stored_name, Str::ascii($version->stored_name)),
         ]);
     }
 

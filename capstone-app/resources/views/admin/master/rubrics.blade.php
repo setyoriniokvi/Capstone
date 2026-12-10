@@ -5,7 +5,8 @@
      Edit Pilihan (modal berisi isian rubrik baris yang dicentang, disimpan sekaligus), Hapus Pilihan.
      Kode, CLO, Indikator, dan Bobot adalah data indikator: hanya ditampilkan, diubah di menu Indikator.
      ?tambah={indicator_id} (tautan "Isi" di halaman Indikator) membuka modal Tambah dengan indikator tersebut.
-     Di layar ≥ sm kolom centang · Kode · CLO · Indikator · Bobot dibekukan di kiri; yang digeser mulai Poin Penilaian.
+     Di layar ≥ sm kolom centang · Kode · CLO · Indikator · Bobot dibekukan di kiri (kotak "Bekukan kolom", x-scroll-pager
+     freeze="5"); yang digeser mulai Poin Penilaian.
      Tabel memakai border-separate (jarak 0) agar garis antarkolom milik tiap sel dan ikut membeku — dengan
      border-collapse garisnya milik tabel sehingga isi di belakang tembus di sela kolom beku. --}}
 @php
@@ -13,11 +14,9 @@
     $star = '<span class="text-bad-ink" aria-hidden="true"> *</span>';
     $levelTitle = fn ($level, $meta) => "{$level} - {$meta['label']} ({$meta['value']})";
     $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, ',', ''), '0'), ',');
-    // Kolom beku (layar ≥ sm): centang · Kode · CLO · Indikator · Bobot tetap di kiri; mulai Poin Penilaian digeser.
-    // Posisi kiri = jumlah lebar kolom sebelumnya (sama dengan <colgroup>).
-    $freeze = ['sm:sticky sm:left-0', 'sm:sticky sm:left-[3rem]', 'sm:sticky sm:left-[7.5rem]', 'sm:sticky sm:left-[12.5rem]', 'sm:sticky sm:left-[26.5rem] sm:border-r-2 sm:border-r-rule-strong'];
-    $frozenTd = fn (int $i) => $freeze[$i].' sm:z-[1] bg-surface';
-    $frozenTh = fn (int $i) => $freeze[$i].' sm:z-[1] bg-brand-tint';
+    // Kolom centang · Kode · CLO · Indikator · Bobot dibekukan lewat x-scroll-pager freeze="5" (kotak "Bekukan kolom")
+    $frozenTd = fn (int $i) => 'bg-surface';
+    $frozenTh = fn (int $i) => 'bg-brand-tint';
     $adding = old('_form') === 'tambah';
     $editing = old('_form') === 'edit';
     $preselect = $adding ? old('indicator_id') : request('tambah');
@@ -75,6 +74,9 @@
                     </form>
                 </x-modal>
             </div>
+
+            {{-- Impor rubrik dokumen dari Excel / CSV (indikator yang sudah berubrik = diperbarui) --}}
+            @include('admin._import', ['type' => 'rubrik', 'label' => 'rubrik dokumen', 'button' => true, 'hint' => app(\App\Services\Import\MasterImportService::class)->hint('rubrik')])
 
             {{-- Tambah rubrik untuk indikator yang belum berubrik --}}
             <div x-data="registrationForm" data-open="{{ $adding || request()->filled('tambah') ? 'true' : 'false' }}">
@@ -135,7 +137,7 @@
         @if ($rubrics->isEmpty())
             <div class="border-t border-rule"><x-empty title="Belum ada rubrik dokumen" icon="list-bullet">Tambahkan lewat tombol Tambah Rubrik.</x-empty></div>
         @else
-            <x-scroll-pager class="border-t border-rule">
+            <x-scroll-pager class="border-t border-rule" freeze="5">
                 <table class="data-table w-full min-w-[132rem] table-fixed border-separate border-spacing-0 [&_td]:align-top [&_td]:whitespace-pre-line [&_td]:text-sm [&_td+td]:border-l [&_td]:border-rule" @change="pick">
                     <colgroup>
                         <col class="w-[3rem]"><col class="w-[4.5rem]"><col class="w-[5rem]"><col class="w-[14rem]"><col class="w-[5rem]"><col class="w-[16rem]">

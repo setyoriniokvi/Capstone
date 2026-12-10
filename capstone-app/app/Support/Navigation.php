@@ -68,9 +68,14 @@ class Navigation
                 self::item('Rubrik Peer Review', 'admin.peer-rubric.index', 'user-group', 'admin.peer-rubric.*'),
                 self::item('File Pendukung', 'admin.files.index', 'folder', 'admin.files.*'),
             ]],
-            // Paling bawah: log seluruh data mahasiswa / dosen (sebelum & sesudah setiap perubahan)
-            ['label' => 'Log', 'items' => [
+            // Log proses & perubahan data (hanya dilihat), lalu Master Data (CRUD penuh data periode)
+            ['label' => 'Data', 'items' => [
+                self::item('Log', 'admin.logs.index', 'clock', 'admin.logs.*'),
                 self::item('Master Data', 'admin.master-data.index', 'circle-stack', 'admin.master-data.*'),
+            ]],
+            // Paling bawah: kredensial layanan luar per periode (WhatsApp, Google Drive) & folder Drive Database
+            ['label' => 'Pengaturan', 'items' => [
+                self::item('Konfigurasi', 'admin.config.index', 'cog-6-tooth', 'admin.config.*'),
             ]],
         ];
     }

@@ -42,7 +42,7 @@
 
     {{-- Tampilan: Per Assessment/CLO | Per Indikator (tab selebar halaman) --}}
     <nav class="mb-4 grid grid-cols-2 gap-1 rounded-lg border border-rule bg-surface p-1" aria-label="Tampilan raw data">
-        @foreach (\App\Http\Controllers\Admin\RawScoreController::VIEWS as $key => $label)
+        @foreach ($views as $key => $label)
             <a href="{{ route('admin.raw-scores.index', ['tampilan' => $key]) }}" class="{{ $tab($view === $key) }}" @if ($view === $key) aria-current="page" @endif>{{ $label }}</a>
         @endforeach
     </nav>
@@ -62,7 +62,7 @@
         @if ($rows->isEmpty())
             <x-empty title="Belum ada tim yang diterima" icon="clipboard-document-list">Raw data muncul setelah ada tim diterima di periode ini.</x-empty>
         @else
-            <x-scroll-pager>
+            <x-scroll-pager freeze="2">
                 <table class="data-table border-t border-rule [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap [&_td]:!text-center [&_td]:!align-middle [&_th]:!text-center [&_th]:!align-middle">
                     @if ($view === 'indikator')
                         {{-- Judul CLO → kode indikator → kolom sesuai skema --}}

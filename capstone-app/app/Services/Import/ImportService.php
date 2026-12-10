@@ -328,5 +328,4 @@ class ImportService
 
         $this->screening->apply($team);
     }
-
 }

@@ -38,6 +38,7 @@ class DocumentController extends StudentController
         return view('mahasiswa.documents', [
             'team' => $team,
             'range' => $range,
+            'ranges' => self::RANGES,
             'groups' => $milestones->groupBy(fn (Milestone $m) => $m->due_at->toDateString()),
             'submissions' => $submissions,
             'gate' => $this->gate($team),
@@ -60,11 +61,11 @@ class DocumentController extends StudentController
         }
 
         $request->validate([
-            'file' => ['required', 'file', 'mimes:'.implode(',', $milestone->uploadMimes()), 'max:'.config('capstone.upload.document_max_kb')],
+            'file' => ['required', 'file', 'mimes:'.implode(',', $milestone->uploadMimes()), 'max:'.($milestone->maxSizeMb() * 1024)],
             'idempotency_key' => ['required', 'uuid'],
         ], [
             'file.mimes' => 'Format file harus '.$milestone->fileTypesLabel().'.',
-            'file.max' => 'Ukuran file maksimal '.(config('capstone.upload.document_max_kb') / 1024).' MB.',
+            'file.max' => 'Ukuran file maksimal '.$milestone->maxSizeMb().' MB.',
         ]);
 
         $version = $documents->upload($team, $milestone, $request->user(), $request->file('file'), $request->input('idempotency_key'));

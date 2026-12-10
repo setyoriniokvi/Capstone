@@ -100,7 +100,7 @@
             @if ($quotas->isEmpty())
                 <div class="border-t border-rule"><x-empty title="Belum ada aturan kuota" icon="scale">Mulai dari aturan global lewat tombol Tambah Kuota.</x-empty></div>
             @else
-                <x-scroll-pager>
+                <x-scroll-pager freeze="1">
                     <table class="data-table w-full min-w-[44rem] border-t border-rule {{ $cells }} [&_tbody_tr:hover_td]:bg-transparent">
                         <thead class="{{ $greenHead }}"><tr><th>Berlaku untuk</th><th>Kuota Pembimbing</th><th>Kuota Penguji</th><th><span class="sr-only">Aksi</span></th></tr></thead>
                         <tbody data-sort-list>
@@ -135,7 +135,7 @@
                                             <form method="POST" action="{{ route('admin.quotas.update', $q) }}" class="space-y-4">
                                                 @csrf @method('PUT')
                                                 <input type="hidden" name="_quota" value="{{ $q->id }}">
-                                                @include('admin._quota-values', ['values' => $editing ? old() : $q->only(\App\Http\Controllers\Admin\QuotaController::FIELDS), 'uid' => 'q'.$q->id, 'showErrors' => $editing])
+                                                @include('admin._quota-values', ['values' => $editing ? old() : $q->only(\App\Models\LoadQuota::FIELDS), 'uid' => 'q'.$q->id, 'showErrors' => $editing])
                                                 <div class="flex justify-end gap-3 border-t border-rule pt-4">
                                                     <button type="button" class="btn btn-ghost" @click="close">Batal</button>
                                                     <button class="btn btn-primary" data-once>Simpan perubahan</button>

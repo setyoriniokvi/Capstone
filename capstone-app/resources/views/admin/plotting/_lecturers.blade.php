@@ -11,7 +11,7 @@
     $sources = ['global' => 'Global', 'dosen_kelas' => 'Dosen kelas', 'dosen' => 'Dosen tertentu', 'belum diatur' => 'Belum diatur'];
     $flags = ['OK' => 'OK', 'UNDER' => 'UNDER', 'OVER' => 'OVER'];
     $chip = 'rounded-md border border-rule bg-sunken px-2 py-0.5 text-caption font-medium text-muted';
-    $teamSpecs = $teams->mapWithKeys(fn ($t) => [$t->id => \App\Http\Controllers\Admin\PlottingController::teamSpecializations($t)]);
+    $teamSpecs = $teams->mapWithKeys(fn ($t) => [$t->id => $t->memberSpecializations()]);
     $allTeamSpecs = $teamSpecs->flatten()->unique()->sort()->values();
 @endphp
 {{-- Ringkasan flag: UNDER/OVER bila status bimbing atau uji demikian (satu dosen bisa masuk keduanya); OK bila keduanya OK --}}
@@ -46,7 +46,7 @@
             'examine' => ['Status uji', $flags],
         ]])
     </div>
-    <x-scroll-pager>
+    <x-scroll-pager freeze="1">
         <table class="data-table">
             <thead><tr><th>Dosen</th><th class="text-center">Dibimbing / maks</th><th class="text-center">Sisa bimbing</th><th class="text-center">Status bimbing</th><th class="text-center">Diuji / maks</th><th class="text-center">Sisa uji</th><th class="text-center">Status uji</th><th class="text-center">Sumber kuota</th><th><span class="sr-only">Aksi</span></th></tr></thead>
             <tbody data-sort-list>

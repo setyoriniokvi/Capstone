@@ -36,5 +36,4 @@ class AssessmentController extends StudentController
 
         return view('mahasiswa.assessments', ['team' => $team, 'stages' => $stages]);
     }
-
 }

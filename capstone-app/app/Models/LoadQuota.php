@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class LoadQuota extends Model
 {
+    /** Kolom batas kuota (minimal / maksimal tim bimbingan & uji). */
+    public const FIELDS = ['supervise_min', 'supervise_max', 'examine_min', 'examine_max'];
+
     protected $fillable = [
         'period_id', 'scope', 'category', 'lecturer_id',
         'supervise_min', 'supervise_max',

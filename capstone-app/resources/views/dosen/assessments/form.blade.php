@@ -112,6 +112,45 @@
         </dl>
     </section>
 
+    {{-- Dokumen tim yang dinilai: jenis dokumen bentuk penilaian ini (Pengaturan Periode → Jadwal pengisian nilai dosen →
+         Jenis dokumen). Per jenis: revisi terbaru (nomor revisi, waktu unggah) + Lihat (tab baru) & Unduh. --}}
+    @php
+        $docTypes = config("capstone.components.{$componentKey}.document_types") ?? [];
+        $teamDocs = $docTypes ? $team->documents()->whereIn('document_type', $docTypes)->where('state', 'aktif')->get()->keyBy('document_type') : collect();
+    @endphp
+    @if ($docTypes)
+        <section class="panel mb-6" aria-labelledby="dokumen-tim-judul">
+            <h2 id="dokumen-tim-judul" class="border-b border-rule px-5 py-3 font-semibold text-ink sm:px-6">Dokumen Tim</h2>
+            <ul class="divide-y divide-rule">
+                @foreach ($docTypes as $type)
+                    @php
+                        $typeLabel = config("capstone.document_types.{$type}", $type);
+                        $file = $teamDocs->get($type)?->versions()->first();
+                    @endphp
+                    <li class="flex flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center sm:px-6">
+                        <div class="min-w-0 flex-1">
+                            <p class="font-medium text-ink">{{ $typeLabel }}</p>
+                            @if ($file)
+                                <p class="text-caption text-muted">Revisi {{ $file->revision_no }} · diunggah {{ $file->created_at->translatedFormat('j M Y, H:i') }} · <span class="break-all">{{ $file->stored_name }}</span></p>
+                            @else
+                                <p class="text-caption text-muted">Tim belum mengumpulkan dokumen ini.</p>
+                            @endif
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if ($file)
+                                <a href="{{ route('documents.download', $file) }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm"><x-heroicon-o-eye class="h-4 w-4" />Lihat<span class="sr-only"> {{ $typeLabel }}</span></a>
+                                <a download href="{{ route('documents.download', $file) }}" class="btn btn-secondary btn-sm"><x-heroicon-o-arrow-down-tray class="h-4 w-4" />Unduh<span class="sr-only"> {{ $typeLabel }}</span></a>
+                            @else
+                                <button type="button" class="btn btn-secondary btn-sm disabled:cursor-not-allowed disabled:opacity-50" disabled title="Belum ada file"><x-heroicon-o-eye class="h-4 w-4" />Lihat</button>
+                                <button type="button" class="btn btn-secondary btn-sm disabled:cursor-not-allowed disabled:opacity-50" disabled title="Belum ada file"><x-heroicon-o-arrow-down-tray class="h-4 w-4" />Unduh</button>
+                            @endif
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     @foreach (['gate', 'window', 'scores'] as $key)
         @error($key)<p class="mb-4 rounded-lg border border-bad-line bg-bad-tint px-4 py-3 text-sm text-bad-ink">{{ $message }}</p>@enderror
     @endforeach
@@ -126,6 +165,22 @@
         <section x-data="scoreSheet" data-mode="{{ $formMode }}" data-locked="{{ $locked ? 'true' : 'false' }}" data-autosave="{{ $locked ? 'false' : 'true' }}"
                  data-saved-at="{{ $assessment && ! $isFinal ? $assessment->updated_at?->format('H:i') : '' }}" @change="change" class="panel mb-6 overflow-hidden" aria-labelledby="penilaian-judul">
             <h2 id="penilaian-judul" class="sr-only">Penilaian per indikator</h2>
+            {{-- Info saat pertama kali mencentang >= 2 baris (Alpine scoreSheet.maybeHint) --}}
+            <div x-cloak x-show="hintOpen" class="dialog-scrim" @click.self="closeHint" @keydown.escape.window="closeHint"
+                 x-transition:enter="motion-fade" x-transition:enter-start="opacity-0" x-transition:leave="motion-fade" x-transition:leave-end="opacity-0">
+                <div role="alertdialog" aria-modal="true" aria-labelledby="info-centang-judul" aria-describedby="info-centang-isi" class="dialog-sheet motion-rise sm:max-w-md">
+                    <div class="px-4 py-4 sm:px-6">
+                        <h3 id="info-centang-judul" class="text-base font-semibold text-ink">Menilai beberapa baris sekaligus</h3>
+                        <p id="info-centang-isi" class="mt-2 text-sm text-muted">Baris yang dicentang akan mengikuti nilai baris tercentang paling atas.</p>
+                    </div>
+                    <div class="flex flex-col-reverse gap-3 border-t border-rule px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                        <label class="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm text-ink">
+                            <input type="checkbox" class="checkbox" x-ref="hintMute"> Jangan tampilkan lagi
+                        </label>
+                        <button type="button" class="btn btn-primary" x-ref="hintOk" @click="closeHint">Mengerti</button>
+                    </div>
+                </div>
+            </div>
                 {{-- Toolbar: progres (kiri) · Simpan Final (kanan, selalu di samping progres). Status simpan otomatis di baris
                      keterangan di bawah progres, sehingga panjang teksnya tidak menggeser tombol. --}}
                 <form id="nilai-form" method="POST" action="{{ $adminView ? '' : route('dosen.assessments.scores', [$team, $componentKey]) }}" class="flex items-center gap-4 px-5 py-4 sm:px-6">

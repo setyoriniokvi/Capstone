@@ -1,9 +1,11 @@
 <?php
 
 use App\Models\Document;
+use App\Models\DocumentVersion;
 use App\Models\PeerReview;
 use App\Models\Period;
 use App\Notifications\SystemNotice;
+use App\Services\MasterData\MasterDataLogger;
 use App\Services\Reminders\ReminderSender;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -67,7 +69,7 @@ Schedule::command('capstone:send-reminders')->everyFiveMinutes()->withoutOverlap
 
 // Master Data: catat data lama yang belum punya log (aman diulang; migration sudah menjalankannya sekali).
 Artisan::command('capstone:backfill-master-data', function () {
-    $this->info('Log ditambahkan: '.(new \App\Services\MasterData\MasterDataLogger)->backfill());
+    $this->info('Log ditambahkan: '.(new MasterDataLogger)->backfill());
 })->purpose('Isi Master Data dengan data yang sudah ada di database');
 
 /*
@@ -76,7 +78,7 @@ Artisan::command('capstone:backfill-master-data', function () {
 | otomatis setelah sinkron berhasil. --dry-run = hanya hitung.
 */
 Artisan::command('capstone:prune-local-documents {--dry-run}', function () {
-    $disk = Storage::disk(\App\Services\DocumentService::DISK);
+    $disk = Storage::disk(DocumentVersion::DISK);
     $files = 0;
     $bytes = 0;
 

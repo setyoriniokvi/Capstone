@@ -12,6 +12,7 @@
     @csrf
     @if ($editing) @method('PUT') @endif
     <input type="hidden" name="_lecturer" value="{{ $key }}">
+    @if ($returnMasterData ?? false)<input type="hidden" name="_return" value="master-data">@endif
     <div class="grid gap-4 sm:grid-cols-2">
         @foreach ([
             ['name', 'Nama lengkap', true, 'sm:col-span-2', []],

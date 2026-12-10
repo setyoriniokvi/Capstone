@@ -117,7 +117,7 @@
                     </div>
                 </div>
             </form>
-            <x-scroll-pager>
+            <x-scroll-pager freeze="2">
                 <table class="data-table w-full min-w-[60rem] table-fixed border-t border-rule {{ $cells }} [&_tbody_tr:hover_td]:bg-transparent" @change="pick">
                     <colgroup><col class="w-[5%]"><col class="w-[14%]"><col class="w-[20%]"><col class="w-[45%]"><col class="w-[16%]"></colgroup>
                     <thead class="{{ $greenHead }}"><tr>

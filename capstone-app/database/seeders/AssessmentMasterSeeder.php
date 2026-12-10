@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Clo;
+use App\Models\DocumentRubric;
 use App\Models\Indicator;
 use App\Models\OralRubricLevel;
 use Illuminate\Database\Seeder;
@@ -58,7 +59,7 @@ class AssessmentMasterSeeder extends Seeder
                 if ($documentTypes) {
                     $types = collect($row['components'])->filter(fn ($w) => $w > 0)->keys()
                         ->flatMap(fn ($c) => config("capstone.default_components.{$c}.document_types", []))->unique()
-                        ->reject(fn ($t) => in_array($t, \App\Http\Controllers\Admin\RubricController::UNASSESSED_DOCUMENTS, true))->all();
+                        ->reject(fn ($t) => in_array($t, DocumentRubric::UNASSESSED_DOCUMENTS, true))->all();
                     $sorted = array_values(array_intersect(array_keys(config('capstone.document_types')), $types));
                     $indicator->update(['document_types' => $sorted ?: null]);
                 }

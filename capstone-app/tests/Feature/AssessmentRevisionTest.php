@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Assessment;
+use App\Models\AssessmentComponent;
 use App\Models\Clo;
+use App\Models\Indicator;
+use App\Models\OralRubricLevel;
 use App\Models\PeerReview;
 use App\Models\Period;
 use App\Models\ScoreAdjustment;
@@ -11,6 +14,7 @@ use App\Models\Team;
 use App\Models\User;
 use App\Services\RecapExporter;
 use App\Services\ScoreCalculator;
+use App\Support\PeriodContext;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -103,7 +107,7 @@ class AssessmentRevisionTest extends TestCase
         $row = $calculator->rawIndicatorsForTeam($this->team, 'proposal')->first();
         $this->assertTrue($row['ready']);
         foreach ($row['cells'] as $cell) {
-            $this->assertEqualsWithDelta($cell['doc'], \App\Models\AssessmentComponent::levelValue($cell['level']), 0.0001);
+            $this->assertEqualsWithDelta($cell['doc'], AssessmentComponent::levelValue($cell['level']), 0.0001);
         }
         // Total per indikator sama dengan total assessment rangkuman CLO
         $this->assertEqualsWithDelta($calculator->rawForTeam($this->team)->first()['components']['proposal']['total'], $row['total'], 0.0001);
@@ -161,6 +165,8 @@ class AssessmentRevisionTest extends TestCase
         $calculator = new ScoreCalculator;
         $system = $calculator->forTeam($this->team->fresh())['rows']->firstWhere('student.id', $student->id)['system_total'];
         $this->actingAs($supervisor)->put($update, ['score' => 120])->assertSessionHasErrors('score');
+        // Hanya angka tetap kelipatan 5 (0–95)
+        $this->actingAs($supervisor)->put($update, ['score' => 62])->assertSessionHasErrors('score');
         $this->actingAs($supervisor)->put($update, ['score' => 60])->assertSessionHasNoErrors();
         $this->assertSame($supervisor->id, ScoreAdjustment::query()->value('lecturer_id'));
 
@@ -221,7 +227,7 @@ class AssessmentRevisionTest extends TestCase
         $file = $this->actingAs($lecturer)->get(route('dosen.recap.export', ['mode' => 'igadis', 'kelas' => $class]))->assertOk()->assertDownload()
             ->baseResponse->getFile()->getPathname();
         // Ekspor hanya berisi mahasiswa kelas terpilih
-        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file)->getActiveSheet();
+        $sheet = IOFactory::load($file)->getActiveSheet();
         $this->assertSame($class, $sheet->getCell('C5')->getValue());
         $this->assertNull($sheet->getCell('C6')->getValue());
     }
@@ -229,7 +235,7 @@ class AssessmentRevisionTest extends TestCase
     public function test_oral_rubric_info_on_lecturer_form_follows_admin_rubric(): void
     {
         $period = Period::active();
-        $level4 = \App\Support\PeriodContext::using($period, fn () => \App\Models\OralRubricLevel::query()->where('level', 4)->firstOrFail());
+        $level4 = PeriodContext::using($period, fn () => OralRubricLevel::query()->where('level', 4)->firstOrFail());
         $this->asAdmin()->put(route('admin.oral.update-many'), ['rows' => [
             $level4->id => ['level' => 4, 'factor' => 0.85, 'label' => 'Cukup menguasai', 'behavior' => 'Perilaku baru dari admin'],
         ]])->assertSessionHasNoErrors();
@@ -241,12 +247,11 @@ class AssessmentRevisionTest extends TestCase
             ->assertDontSee('Menguasai (0,90)');
     }
 
-
     public function test_rubric_levels_all_required_and_related_documents_follow_rubric_sheet(): void
     {
         $period = Period::active();
-        [$i11, $i31, $i51, $i63] = \App\Support\PeriodContext::using($period, fn () => collect(['1.1', '3.1', '5.1', '6.3'])
-            ->map(fn ($code) => \App\Models\Indicator::query()->where('code', $code)->with('rubric')->firstOrFail())->all());
+        [$i11, $i31, $i51, $i63] = PeriodContext::using($period, fn () => collect(['1.1', '3.1', '5.1', '6.3'])
+            ->map(fn ($code) => Indicator::query()->where('code', $code)->with('rubric')->firstOrFail())->all());
 
         // Dokumen terkait = kolom Assessment sheet "Rubrikasi Dokumen v1", diterjemahkan ke jenis dokumen
         // (tanpa Materi Presentasi & Poster: tidak dinilai lewat rubrik dokumen)
@@ -262,5 +267,4 @@ class AssessmentRevisionTest extends TestCase
             ->assertSessionHasErrors("rows.{$i11->id}.level_3");
         $this->asAdmin()->get(route('admin.rubrics.index'))->assertOk()->assertDontSee('boleh dikosongkan dari atas');
     }
-
 }

@@ -4,9 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\LecturerProfile;
+use App\Models\User;
+use App\Support\MasterDataReturn;
 use App\Support\PeriodContext;
 use App\Support\Sorting;
-use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +52,7 @@ class LecturerController extends Controller
             $existing->joinPeriod(active: true);
             $existing->syncActiveFromPeriods();
 
-            return redirect()->route('admin.lecturers.index')->with('status', "{$existing->name} sudah memiliki akun dosen dan kini ditambahkan ke periode ini. Profilnya disalin dari periode sebelumnya; ubah bila berbeda untuk periode ini.");
+            return MasterDataReturn::or($request, redirect()->route('admin.lecturers.index'))->with('status', "{$existing->name} sudah memiliki akun dosen dan kini ditambahkan ke periode ini. Profilnya disalin dari periode sebelumnya; ubah bila berbeda untuk periode ini.");
         }
 
         $data = $this->validated($request);
@@ -61,7 +62,7 @@ class LecturerController extends Controller
             $user->joinPeriod();
         });
 
-        return redirect()->route('admin.lecturers.index')->with('status', 'Akun dosen dibuat. Dosen dapat masuk dengan email '.$data['user']['email'].'.');
+        return MasterDataReturn::or($request, redirect()->route('admin.lecturers.index'))->with('status', 'Akun dosen dibuat. Dosen dapat masuk dengan email '.$data['user']['email'].'.');
     }
 
     public function update(Request $request, User $lecturer): RedirectResponse
@@ -73,7 +74,7 @@ class LecturerController extends Controller
             $lecturer->lecturerProfile()->updateOrCreate([], $data['profile']);
         });
 
-        return redirect()->route('admin.lecturers.index')->with('status', 'Data dosen diperbarui.');
+        return MasterDataReturn::or($request, redirect()->route('admin.lecturers.index'))->with('status', 'Data dosen diperbarui.');
     }
 
     public function toggle(User $lecturer): RedirectResponse

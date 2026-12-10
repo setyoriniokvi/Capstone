@@ -156,7 +156,8 @@ return [
 
     'drive' => [
         'enabled' => (bool) env('GOOGLE_DRIVE_ENABLED', false),
-        // "service_account" (file JSON di credentials_path) atau "oauth" (admin menghubungkan akun Google di menu Sinkronisasi Dokumen)
+        // Hanya disalin sekali ke periode yang sudah ada (migrasi add_drive_auth_to_period_integrations); sesudahnya mode
+        // OAuth / service account + file JSON diatur per periode di kartu Koneksi Google Drive (Sinkronisasi Dokumen).
         'auth' => env('GOOGLE_DRIVE_AUTH', 'service_account'),
         'credentials_path' => env('GOOGLE_DRIVE_CREDENTIALS'),
         'oauth' => [

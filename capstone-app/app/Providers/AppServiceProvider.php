@@ -17,11 +17,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // GOOGLE_DRIVE_AUTH=oauth → akun Google yang dihubungkan admin; selain itu service account.
-        $this->app->bind(DriveGateway::class, fn ($app) => new GoogleDriveClient(
-            config('capstone.drive.credentials_path'),
-            config('capstone.drive.auth') === 'oauth' ? $app->make(DriveOAuth::class) : null,
-        ));
+        // Mode OAuth / service account dipilih per periode (PeriodIntegration::driveAuth), dibaca saat klien dipakai.
+        $this->app->bind(DriveGateway::class, fn ($app) => new GoogleDriveClient($app->make(DriveOAuth::class)));
     }
 
     public function boot(): void

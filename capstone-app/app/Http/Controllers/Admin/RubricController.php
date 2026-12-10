@@ -6,9 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\DocumentRubric;
 use App\Models\Indicator;
 use App\Models\Period;
+use App\Support\PeriodContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use App\Support\PeriodContext;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -34,23 +34,13 @@ class RubricController extends Controller
     }
 
     /**
-     * Pilihan "Dokumen terkait": jenis dokumen milestone di pengaturan periode yang sedang dibuka
-     * (milestone berjenis Dokumen), berlabel dari config capstone.document_types.
+     * Pilihan "Dokumen terkait": jenis dokumen milestone periode yang sedang dibuka (Period::assessedDocumentTypes).
      *
      * @return array<string, string>
      */
-    /** Jenis dokumen yang tidak dinilai lewat rubrik dokumen (tidak ditawarkan sebagai Dokumen terkait). */
-    public const UNASSESSED_DOCUMENTS = ['materi_presentasi', 'poster'];
-
-    public static function documentTypes(): array
+    private static function documentTypes(): array
     {
-        $period = Period::workspace();
-        $types = $period ? $period->milestones()->where('kind', 'dokumen')->whereNotNull('document_type')->pluck('document_type')->unique()
-            ->reject(fn ($t) => in_array($t, self::UNASSESSED_DOCUMENTS, true)) : collect();
-
-        // Urutan standar config (Proposal → Laporan Progress → …), bukan urutan milestone
-        return collect(config('capstone.document_types'))->only($types->all())
-            ->union($types->diff(array_keys(config('capstone.document_types')))->mapWithKeys(fn ($t) => [$t => $t]))->all();
+        return Period::workspace()?->assessedDocumentTypes() ?? [];
     }
 
     /** Dokumen terkait (boleh lebih dari satu): jenis dokumen periode ini, atau nilai lama indikator (tetap boleh disimpan). */

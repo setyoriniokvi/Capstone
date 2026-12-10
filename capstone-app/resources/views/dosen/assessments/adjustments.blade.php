@@ -1,8 +1,8 @@
 {{-- Penyesuaian Nilai (menu Penilaian dosen, khusus pembimbing). Kartu "Mahasiswa bimbingan": Cari | Sort (Nama / Kelas /
      Tim) langsung di browser (Alpine "listFilter" + <x-sort-by>), lalu tabel selebar kartu tanpa scroll samping:
-     Mahasiswa (nama + NIM) | Kelas | Tim | Nilai final | Nilai disesuaikan (isian 0–100 + Simpan di kanannya, selalu
+     Mahasiswa (nama + NIM) | Kelas | Tim | Nilai final | Nilai disesuaikan (pilihan 0–95 kelipatan 5 + Simpan di kanannya, selalu
      sebaris). Layar sempit: teks membungkus.
-     Nilai final = nilai disesuaikan bila diisi, selain itu nilai sistem; Simpan dengan isian kosong = kembali ke nilai sistem.
+     Nilai final = nilai disesuaikan bila diisi, selain itu nilai sistem; Simpan dengan pilihan "-" = kembali ke nilai sistem.
      Isian aktif setelah nilai sistem tim lengkap (selain itu tetap tampil tetapi mati). Nilai disesuaikan menggantikan nilai
      akhir & indeks di Rekap Penilaian; kolom iGadis diskalakan proporsional. Tidak terlihat mahasiswa.
      Butuh $results (ScoreCalculator::forTeam + team). --}}
@@ -78,10 +78,16 @@
                                     <form id="{{ $form }}" method="POST" action="{{ route('dosen.adjustments.update', [$team, $student]) }}" class="flex flex-nowrap items-center justify-center gap-1.5">
                                         @csrf @method('PUT')
                                         <label class="sr-only" for="{{ $form }}-score">Nilai disesuaikan {{ $student->name }}</label>
-                                        <input id="{{ $form }}-score" name="score" type="number" step="0.01" min="0" max="100" class="input tabular w-14 shrink-0 px-1.5 text-center md:w-16"
-                                               value="{{ $adjustment ? rtrim(rtrim(number_format($adjustment->score, 2, '.', ''), '0'), '.') : '' }}" placeholder="-" @disabled(! $ready) @if ($hint) title="{{ $hint }}" @endif>
+                                        {{-- Nilai hasil akhir dipilih dari angka tetap (kelipatan 5, 0–95); "-" = memakai nilai sistem --}}
+                                        @php $picked = $adjustment ? (int) round($adjustment->score) : null; @endphp
+                                        <select id="{{ $form }}-score" name="score" class="input tabular w-[4.75rem] shrink-0 pl-2 pr-6 text-center" @disabled(! $ready) @if ($hint) title="{{ $hint }}" @endif>
+                                            <option value="" @selected($picked === null)>-</option>
+                                            @foreach (\App\Models\ScoreAdjustment::CHOICES as $choice)
+                                                <option value="{{ $choice }}" @selected($picked === $choice)>{{ $choice }}</option>
+                                            @endforeach
+                                        </select>
                                         <button class="btn btn-primary btn-sm shrink-0 max-sm:!px-2 disabled:cursor-not-allowed disabled:opacity-50" data-once @disabled(! $ready)
-                                                title="{{ $hint ?? 'Kosongkan nilai disesuaikan lalu Simpan untuk memakai nilai sistem' }}">Simpan</button>
+                                                title="{{ $hint ?? 'Pilih "-" lalu Simpan untuk memakai nilai sistem' }}">Simpan</button>
                                     </form>
                                 </td>
                             </tr>

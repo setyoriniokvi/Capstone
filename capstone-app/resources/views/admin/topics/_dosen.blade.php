@@ -27,7 +27,7 @@
         <p class="border-t border-rule px-5 py-5 text-sm text-muted sm:px-6">Tidak ada topik dosen yang menunggu.</p>
     @else
         @include('admin.topics._bulk-bar')
-        <x-scroll-pager>
+        <x-scroll-pager freeze="2">
             <table class="data-table w-full min-w-[64rem] table-fixed border-t border-rule {{ $cells }} [&_tbody_tr:hover_td]:bg-transparent" @change="pick">
                 <colgroup><col class="w-[5%]"><col class="w-[36%]"><col class="w-[17%]"><col class="w-[26%]"><col class="w-[16%]"></colgroup>
                 <thead class="{{ $greenHead }}"><tr>

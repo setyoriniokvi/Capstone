@@ -81,7 +81,7 @@
         @if ($aspects->isEmpty())
             <div class="border-t border-rule"><x-empty title="Belum ada aspek peer review" icon="user-group">Tambahkan lewat tombol Tambah Aspek.</x-empty></div>
         @else
-            <x-scroll-pager class="border-t border-rule">
+            <x-scroll-pager class="border-t border-rule" freeze="3">
                 <table class="data-table w-full min-w-[78rem] table-fixed [&_td]:align-top [&_td]:text-sm [&_td+td]:border-l [&_td]:border-rule [&_tbody_tr:hover_td]:bg-transparent" @change="pick">
                     <colgroup><col class="w-[3rem]"><col class="w-[3.5rem]"><col class="w-[16rem]">@foreach ($levels as $l)<col>@endforeach</colgroup>
                     <thead class="{{ $greenHead }}"><tr>

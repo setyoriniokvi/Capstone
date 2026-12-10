@@ -37,7 +37,7 @@ class QrController extends StudentController
 
         return response($qr->png($token), 200, [
             'Content-Type' => 'image/png',
-            'Content-Disposition' => "attachment; filename=\"qr-pameran-".Str::slug($team->name).'.png"',
+            'Content-Disposition' => 'attachment; filename="qr-pameran-'.Str::slug($team->name).'.png"',
         ]);
     }
 }

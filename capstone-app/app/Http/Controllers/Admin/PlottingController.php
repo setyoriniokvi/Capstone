@@ -4,17 +4,15 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
-use App\Models\LecturerProfile;
 use App\Models\Period;
 use App\Models\Team;
 use App\Models\TeamLecturer;
 use App\Models\User;
-use App\Notifications\SystemNotice;
+use App\Services\LecturerPlotting;
 use App\Services\LoadBalanceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -46,7 +44,7 @@ class PlottingController extends Controller
     }
 
     /** Tetapkan / ganti satu dosen pada satu peran tim (tab Plotting Tim Mahasiswa & Tambah di Detail Plottingan). */
-    public function storeTeam(Request $request, Team $team): RedirectResponse
+    public function storeTeam(Request $request, Team $team, LecturerPlotting $plotting): RedirectResponse
     {
         $period = Period::workspace() ?? abort(409, 'Buka dashboard periode terlebih dahulu.');
         abort_unless($team->period_id === $period->id && $team->status === 'diterima' && $team->final_topic_id, 404);
@@ -66,7 +64,7 @@ class PlottingController extends Controller
             return $back('Pembimbing dan penguji harus dosen yang berbeda.');
         }
 
-        $this->assign($team, $data['role'], $lecturer, $request->user());
+        $plotting->assign($team, $data['role'], $lecturer, $request->user());
 
         return $this->backTo($request, $lecturer->id)->with('status', ucfirst($data['role'])." {$team->name} disimpan: {$lecturer->name}.");
     }
@@ -86,26 +84,6 @@ class PlottingController extends Controller
         return $request->input('return') === 'dosen'
             ? redirect()->route('admin.plotting.index', ['tab' => 'dosen'])->with('plot_lecturer', $lecturerId)
             : redirect()->route('admin.plotting.index');
-    }
-
-    /** Peminatan anggota tim (yang sudah bergabung), tanpa duplikat. */
-    public static function teamSpecializations(Team $team): array
-    {
-        return $team->members->where('invite_status', 'diterima')->pluck('user.specialization')->filter()->unique()->values()->all();
-    }
-
-    /** Simpan plotting satu peran tim (menggantikan dosen sebelumnya), centang hak akses, catat log, dan beri notifikasi. */
-    private function assign(Team $team, string $role, User $lecturer, User $admin): void
-    {
-        TeamLecturer::query()->updateOrCreate(
-            ['team_id' => $team->id, 'role' => $role],
-            ['lecturer_id' => $lecturer->id, 'source' => 'admin', 'assigned_by' => $admin->id]
-        );
-        LecturerProfile::grant($lecturer->id, $role);
-        ActivityLog::record('plot_lecturer', $team, ['role' => $role, 'lecturer_id' => $lecturer->id]);
-
-        SystemNotice::sendTo([$lecturer], "Penugasan sebagai {$role}", $team->name, route($role === 'pembimbing' ? 'dosen.teams.supervised' : 'dosen.teams.examined', ['tim' => $team->id]));
-        SystemNotice::sendTo($team->activeUsers, "Dosen {$role} ditetapkan", $lecturer->name, route('mahasiswa.dashboard'));
     }
 
     /** Tim yang dapat diplot: tim diterima ber-topik final pada periode ini beserta anggota, pembimbing & pengujinya. */

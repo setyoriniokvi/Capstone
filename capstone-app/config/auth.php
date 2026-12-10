@@ -41,6 +41,8 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // "Ingat saya" di halaman login: tetap masuk selama 15 hari (menit)
+            'remember' => 15 * 24 * 60,
         ],
     ],
 

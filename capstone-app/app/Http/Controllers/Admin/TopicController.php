@@ -5,12 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ForbiddenKeyword;
 use App\Models\Period;
-use App\Models\RegistrationRule;
-use App\Models\StudyProgram;
 use App\Models\Topic;
 use App\Models\TopicInstruction;
 use App\Models\User;
 use App\Services\TopicService;
+use App\Support\MasterDataReturn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -44,7 +43,7 @@ class TopicController extends Controller
     }
 
     /** Menu Bank Topik Dosen: topik dosen yang sudah terbit pada periode yang dibuka, beserta formulir tambah / ubah. */
-    public function bank(): View
+    public function bank(TopicService $topics): View
     {
         $period = Period::workspace();
 
@@ -57,7 +56,7 @@ class TopicController extends Controller
                     'applications as accepted_count' => fn ($q) => $q->where('status', 'diterima'),
                     'applications as pending_count' => fn ($q) => $q->where('status', 'menunggu'),
                 ])->get()->sortBy(fn (Topic $t) => [$t->lecturer?->name, $t->title])->values(),
-        ] + $this->formData($period));
+        ] + $topics->lecturerTopicFormData($period));
     }
 
     /** Setujui sekaligus topik yang dicentang di tabel "Menunggu Approval"; topik yang sudah diputuskan dilewati. */
@@ -119,7 +118,7 @@ class TopicController extends Controller
         $period = Period::workspace() ?? abort(409, 'Buka dashboard periode terlebih dahulu.');
         $topic = $topics->saveByAdmin(null, $this->validatedLecturerTopic($request, $period->id, $topics), $request->user(), $period->id);
 
-        return redirect()->route('admin.lecturer-topics.index')->with('status', "Topik “{$topic->title}” ditambahkan ke bank topik dosen.");
+        return MasterDataReturn::or($request, redirect()->route('admin.lecturer-topics.index'))->with('status', "Topik “{$topic->title}” ditambahkan ke bank topik dosen.");
     }
 
     public function updateLecturerTopic(Request $request, Topic $topic, TopicService $topics): RedirectResponse
@@ -127,7 +126,7 @@ class TopicController extends Controller
         abort_unless($topic->source === 'dosen', 404);
         $topics->saveByAdmin($topic, $this->validatedLecturerTopic($request, $topic->period_id, $topics), $request->user(), $topic->period_id);
 
-        return redirect()->route('admin.lecturer-topics.index')->with('status', "Topik “{$topic->title}” diperbarui.");
+        return MasterDataReturn::or($request, redirect()->route('admin.lecturer-topics.index'))->with('status', "Topik “{$topic->title}” diperbarui.");
     }
 
     /** Admin dapat menghapus topik apa pun, termasuk yang sudah memiliki pelamar / tim diterima (lihat TopicService). */
@@ -145,17 +144,6 @@ class TopicController extends Controller
         $rules['lecturer_id'] = ['required', 'integer', User::lecturerRule($periodId)];
 
         return $request->validate($rules, $messages);
-    }
-
-    /** Pilihan formulir topik dosen admin: prodi, peminatan periode, dan dosen (pengusul utama & bersama). */
-    private function formData(?Period $period): array
-    {
-        return [
-            'programs' => StudyProgram::query()->orderBy('name')->get(),
-            'prodiSpecializations' => $period ? RegistrationRule::query()->where('period_id', $period->id)->with('specializations')->get()
-                ->flatMap(fn (RegistrationRule $rule) => $rule->specializations->pluck('name'))->unique()->sort()->values() : collect(),
-            'lecturers' => User::query()->lecturers()->inPeriod(active: true)->with('lecturerProfile')->orderBy('name')->get(),
-        ];
     }
 
     public function decide(Request $request, Topic $topic, TopicService $topics): RedirectResponse

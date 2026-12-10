@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\ScoreCalculator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -38,10 +39,10 @@ class ScoreAdjustmentController extends Controller
     {
         $this->authorizeStudent($request, $team, $student);
         $data = $request->validate([
-            'score' => ['nullable', 'numeric', 'between:0,100'],
+            'score' => ['nullable', 'integer', Rule::in(ScoreAdjustment::CHOICES)],
         ], [
-            'score.numeric' => 'Nilai disesuaikan harus berupa angka.',
-            'score.between' => 'Nilai disesuaikan 0–100.',
+            'score.integer' => 'Pilih nilai disesuaikan dari daftar.',
+            'score.in' => 'Pilih nilai disesuaikan dari daftar (kelipatan 5, 0–95).',
         ]);
         $result = $calculator->forTeam($team);
         if (! $result['complete']) {

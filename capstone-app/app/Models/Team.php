@@ -152,6 +152,16 @@ class Team extends Model
         return $this->members()->where('user_id', $user->id)->where('invite_status', 'diterima')->exists();
     }
 
+    /**
+     * Peminatan anggota yang sudah bergabung, tanpa duplikat (dasar plotting dosen sesuai peminatan).
+     *
+     * @return list<string>
+     */
+    public function memberSpecializations(): array
+    {
+        return $this->members->where('invite_status', 'diterima')->pluck('user.specialization')->filter()->unique()->values()->all();
+    }
+
     public function lecturerRole(User $user): ?string
     {
         return $this->lecturers()->where('lecturer_id', $user->id)->value('role');

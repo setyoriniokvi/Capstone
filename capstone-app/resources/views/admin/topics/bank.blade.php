@@ -39,7 +39,7 @@
         @if ($bank->isEmpty())
             <div class="border-t border-rule"><x-empty title="Belum ada topik dosen di bank topik" icon="book-open" /></div>
         @else
-            <x-scroll-pager>
+            <x-scroll-pager freeze="2">
                 <table class="data-table w-full min-w-[118rem] table-fixed border-t border-rule [&_td]:px-4 [&_td]:py-4 [&_th]:px-4 [&_tbody_tr:hover_td]:bg-transparent">
                     <colgroup>
                         <col class="w-[4rem]"><col class="w-[14rem]"><col class="w-[20rem]"><col class="w-[16rem]"><col class="w-[11rem]"><col class="w-[12rem]">

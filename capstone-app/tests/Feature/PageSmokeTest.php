@@ -44,7 +44,7 @@ class PageSmokeTest extends TestCase
             route('admin.monitoring.progress'), route('admin.monitoring.assessments'),
             route('admin.clos.index'), route('admin.indicators.index'), route('admin.rubrics.index'),
             route('admin.oral.index'), route('admin.files.index'), route('admin.recap.index'), route('admin.reminders.index'),
-            route('admin.documents.index'), route('files.index'),
+            route('admin.config.index'), route('admin.logs.index', ['tab' => 'drive']), route('files.index'),
             // Kelola Periode terakhir: membukanya menutup Dashboard Periode
             route('admin.periods.create'), route('admin.periods.edit', $period), route('admin.periods.index'),
         ] as $url) {

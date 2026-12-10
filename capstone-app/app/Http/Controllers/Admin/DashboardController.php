@@ -34,7 +34,7 @@ class DashboardController extends Controller
             'topics' => ['label' => 'Topik menunggu approval', 'count' => Topic::query()->where('period_id', $period->id)->where('status', 'menunggu')->count(), 'route' => route('admin.topics.index', ['status' => 'menunggu'])],
             'supervisor' => ['label' => 'Tim belum memiliki pembimbing', 'count' => (clone $teams)->where('status', 'diterima')->whereDoesntHave('supervisor')->count(), 'route' => route('admin.plotting.index')],
             'examiner' => ['label' => 'Tim belum memiliki penguji', 'count' => (clone $teams)->where('status', 'diterima')->whereDoesntHave('examiner')->count(), 'route' => route('admin.plotting.index')],
-            'sync' => ['label' => 'Sinkronisasi Drive gagal', 'count' => DocumentVersion::query()->where('sync_status', 'gagal')->whereHas('document.team', fn ($t) => $t->where('period_id', $period->id))->count(), 'route' => route('admin.documents.index', ['status' => 'gagal'])],
+            'sync' => ['label' => 'Sinkronisasi Drive gagal', 'count' => DocumentVersion::query()->where('sync_status', 'gagal')->whereHas('document.team', fn ($t) => $t->where('period_id', $period->id))->count(), 'route' => route('admin.logs.index', ['tab' => 'drive', 'status' => 'gagal']).'#sinkronisasi'],
             'reminders' => ['label' => 'Notifikasi gagal terkirim', 'count' => ReminderDispatch::query()->where('period_id', $period->id)->where('status', 'gagal')->count(), 'route' => route('admin.reminders.index', ['status' => 'gagal'])],
         ];
 

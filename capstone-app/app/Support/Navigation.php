@@ -55,7 +55,6 @@ class Navigation
                 self::item('Tim Mahasiswa', 'admin.monitoring.progress', 'chart-bar'),
                 self::item('Penilaian & Reminder', 'admin.monitoring.assessments', 'bell-alert'),
                 self::item('Reminder Otomatis', 'admin.reminders.index', 'paper-airplane', 'admin.reminders.*'),
-                self::item('Sinkronisasi Dokumen', 'admin.documents.index', 'cloud-arrow-up', 'admin.documents.*'),
                 // Alur pengolahan nilai: raw data (per indikator / CLO) → rekap per bentuk penilaian × CLO iGadis (+ ekspor iGadis)
                 self::item('Raw Data Penilaian', 'admin.raw-scores.index', 'clipboard-document-list', 'admin.raw-scores.*'),
                 self::item('Rekap Penilaian', 'admin.recap.index', 'table-cells', 'admin.recap.*'),

@@ -1843,7 +1843,7 @@ class WorkflowTest extends TestCase
         ]);
 
         // Belum terhubung → tombol Hubungkan; mengarah ke halaman persetujuan Google dengan state
-        $this->actingAs($admin)->get(route('admin.documents.index'))->assertOk()->assertSee('Hubungkan akun Google')->assertSee(route('admin.drive.callback'));
+        $this->actingAs($admin)->get(route('admin.config.index'))->assertOk()->assertSee('Hubungkan akun Google')->assertSee(route('admin.drive.callback'));
         $redirect = $this->actingAs($admin)->get(route('admin.drive.connect'))->assertRedirect()->headers->get('Location');
         $this->assertStringStartsWith('https://accounts.google.com/o/oauth2/v2/auth?', $redirect);
         parse_str(parse_url($redirect, PHP_URL_QUERY), $query);
@@ -1853,15 +1853,15 @@ class WorkflowTest extends TestCase
         $this->actingAs($admin)->withSession(['gdrive_oauth_state' => 'abc'])->get(route('admin.drive.callback', ['state' => 'salah', 'code' => 'k']))
             ->assertSessionHasErrors('drive');
         $this->actingAs($admin)->withSession(['gdrive_oauth_state' => 'abc'])->get(route('admin.drive.callback', ['state' => 'abc', 'code' => 'k']))
-            ->assertRedirect(route('admin.documents.index'))->assertSessionHasNoErrors();
+            ->assertRedirect(route('admin.config.index'))->assertSessionHasNoErrors();
         $this->assertStringNotContainsString('refresh-1', Storage::disk('local')->get('google-drive-oauth-'.Period::active()->id.'.json'));
         $oauth = app(DriveOAuth::class);
         $this->assertSame('pribadi@gmail.com', $oauth->status()['email']);
         $this->assertSame('akses-1', $oauth->accessToken());
-        $this->actingAs($admin)->get(route('admin.documents.index'))->assertSee('pribadi@gmail.com')->assertSee('Hubungkan ulang');
+        $this->actingAs($admin)->get(route('admin.config.index'))->assertSee('pribadi@gmail.com')->assertSee('Hubungkan ulang');
 
         // Putuskan → token dihapus
-        $this->actingAs($admin)->delete(route('admin.drive.disconnect'))->assertRedirect(route('admin.documents.index'));
+        $this->actingAs($admin)->delete(route('admin.drive.disconnect'))->assertRedirect(route('admin.config.index'));
         $this->assertNull($oauth->status());
     }
 

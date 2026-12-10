@@ -8,7 +8,7 @@ use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** Tabel Monitoring penilaian, Sinkronisasi Dokumen, Rekap Nilai, dan urutan menu Pemantauan admin. */
+/** Tabel Monitoring penilaian, Rekap Nilai, dan urutan menu Pemantauan admin. */
 class MonitoringTablesTest extends TestCase
 {
     use RefreshDatabase;
@@ -41,7 +41,7 @@ class MonitoringTablesTest extends TestCase
 
     public function test_document_sync_uses_search_sort_status_dropdown_and_page_size(): void
     {
-        $this->actingAs($this->admin)->get(route('admin.documents.index', ['per_page' => 25, 'q' => 'Arunika', 'status' => 'menunggu']))->assertOk()
+        $this->actingAs($this->admin)->get(route('admin.logs.index', ['tab' => 'drive', 'per_page' => 25, 'q' => 'Arunika', 'status' => 'menunggu']))->assertOk()
             ->assertSeeInOrder(['name="q"', 'id="urut-dokumen"', 'name="status"'], false)
             ->assertSee('<option value="menunggu" selected', false)
             ->assertSee('id="per-halaman-dokumen"', false)->assertSee('<option value="25" selected', false)
@@ -60,6 +60,6 @@ class MonitoringTablesTest extends TestCase
     public function test_reminder_menu_sits_above_document_sync(): void
     {
         $this->actingAs($this->admin)->get(route('admin.dashboard'))->assertOk()
-            ->assertSeeInOrder(['Tim Mahasiswa', 'Penilaian &amp; Reminder', 'Reminder Otomatis', 'Sinkronisasi Dokumen', 'Raw Data Penilaian', 'Rekap Penilaian'], false);
+            ->assertSeeInOrder(['Tim Mahasiswa', 'Penilaian &amp; Reminder', 'Reminder Otomatis', 'Raw Data Penilaian', 'Rekap Penilaian'], false);
     }
 }

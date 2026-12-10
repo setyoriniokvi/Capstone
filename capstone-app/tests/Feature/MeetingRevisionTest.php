@@ -94,21 +94,20 @@ class MeetingRevisionTest extends TestCase
     {
         config(['capstone.fonnte.token' => null, 'capstone.drive.oauth.client_id' => null, 'capstone.drive.oauth.client_secret' => null]);
         $this->asAdmin()->get(route('admin.config.index'))->assertOk()
-            ->assertSee('WhatsApp (Fonnte)')->assertSee('Folder Google Drive Database')->assertDontSee('Client Secret');
-        // Client ID / Client Secret Google Drive ada di kartu Koneksi Google Drive (Sinkronisasi Dokumen)
-        $this->asAdmin()->get(route('admin.documents.index'))->assertOk()
-            ->assertSee('Koneksi Google Drive')->assertSee('Client Secret')->assertSee('Redirect URI');
+            // Hanya pengaturan: WhatsApp, Koneksi Google Drive (Client ID / Secret), Folder Drive Database; log sinkron di menu Log
+            ->assertSeeInOrder(['WhatsApp (Fonnte)', 'Koneksi Google Drive', 'Folder Google Drive Database'])->assertDontSee('id="urut-dokumen"', false)
+            ->assertSee('Client Secret')->assertSee('Redirect URI');
 
         $this->asAdmin()->put(route('admin.config.whatsapp'), ['fonnte_token' => 'rahasia-token-1234', 'wa_sender' => '0812 3456 7890'])->assertSessionHasNoErrors();
         $this->asAdmin()->put(route('admin.drive.credentials'), ['drive_auth' => 'oauth', 'drive_client_id' => 'cid.apps.googleusercontent.com', 'drive_client_secret' => 'secret-abcd'])
-            ->assertSessionHasNoErrors()->assertRedirect(route('admin.documents.index'));
+            ->assertSessionHasNoErrors()->assertRedirect(route('admin.config.index'));
 
         $raw = DB::table('period_integrations')->where('period_id', $this->period->id)->first();
         $this->assertNotSame('rahasia-token-1234', $raw->fonnte_token); // terenkripsi
         $this->assertSame('081234567890', $raw->wa_sender);
         // Field berisi nilai saat ini dalam input password (disensor titik, tombol mata untuk melihat)
         $this->asAdmin()->get(route('admin.config.index'))->assertSee('value="rahasia-token-1234"', false)->assertDontSee('Tersimpan:');
-        $this->asAdmin()->get(route('admin.documents.index'))->assertSee('value="secret-abcd"', false)->assertDontSee('Tersimpan:');
+        $this->asAdmin()->get(route('admin.config.index'))->assertSee('value="secret-abcd"', false)->assertDontSee('Tersimpan:');
 
         PeriodContext::using($this->period, function () {
             $this->assertTrue(app(FonnteClient::class)->configured());
@@ -140,12 +139,12 @@ class MeetingRevisionTest extends TestCase
         $json = json_encode(['type' => 'service_account', 'client_email' => 'capstone@proyek.iam.gserviceaccount.com', 'private_key' => $pem, 'token_uri' => 'https://oauth2.googleapis.com/token']);
         $file = UploadedFile::fake()->createWithContent('kunci.json', $json);
         $this->asAdmin()->put(route('admin.drive.credentials'), ['drive_auth' => 'service_account', 'drive_service_account' => $file])
-            ->assertSessionHasNoErrors()->assertRedirect(route('admin.documents.index'));
+            ->assertSessionHasNoErrors()->assertRedirect(route('admin.config.index'));
 
         $raw = DB::table('period_integrations')->where('period_id', $this->period->id)->first();
         $this->assertSame('service_account', $raw->drive_auth);
         $this->assertStringNotContainsString('PRIVATE KEY', $raw->drive_service_account); // terenkripsi
-        $this->asAdmin()->get(route('admin.documents.index'))->assertSee('Mode service account')->assertSee('capstone@proyek.iam.gserviceaccount.com');
+        $this->asAdmin()->get(route('admin.config.index'))->assertSee('Mode service account')->assertSee('capstone@proyek.iam.gserviceaccount.com');
 
         // Klien Drive memakai service account periode itu (JWT bearer), bukan akun OAuth
         PeriodIntegration::forget($this->period->id);

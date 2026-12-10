@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Kredensial layanan luar per periode: token Fonnte + nomor WhatsApp pengirim (menu Konfigurasi), client ID & secret
- * OAuth Google Drive (kartu Koneksi Google Drive di Sinkronisasi Dokumen). Token & secret terenkripsi (APP_KEY).
+ * OAuth Google Drive (kartu Koneksi Google Drive di menu Konfigurasi). Token & secret terenkripsi (APP_KEY).
  * Tiap periode berdiri sendiri: isian kosong = periode itu memang tanpa nilai (tidak ada cadangan .env).
  * Nilai .env hanya disalin sekali ke periode yang sudah ada (migrasi copy_env_integrations_to_periods).
  */

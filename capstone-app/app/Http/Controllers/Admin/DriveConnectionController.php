@@ -54,13 +54,13 @@ class DriveConnectionController extends Controller
         // Nilai rahasia tidak ikut dicatat
         ActivityLog::record('config_drive', $period);
 
-        return redirect()->route('admin.documents.index')->with('status', 'Koneksi Google Drive disimpan.');
+        return redirect()->route('admin.config.index')->with('status', 'Koneksi Google Drive disimpan.');
     }
 
     public function connect(Request $request, DriveOAuth $oauth): RedirectResponse
     {
         if (PeriodIntegration::driveAuth() !== 'oauth' || ! $oauth->configured()) {
-            return redirect()->route('admin.documents.index')->withErrors(['drive' => 'Pilih mode OAuth lalu isi Client ID & Client Secret di kartu Koneksi Google Drive terlebih dahulu.']);
+            return redirect()->route('admin.config.index')->withErrors(['drive' => 'Pilih mode OAuth lalu isi Client ID & Client Secret di kartu Koneksi Google Drive terlebih dahulu.']);
         }
 
         // state acak dicocokkan saat kembali dari Google (cegah CSRF pada callback)
@@ -74,10 +74,10 @@ class DriveConnectionController extends Controller
     {
         $expected = $request->session()->pull(self::STATE_KEY);
         if (! $expected || ! hash_equals($expected, (string) $request->query('state'))) {
-            return redirect()->route('admin.documents.index')->withErrors(['drive' => 'Sesi menghubungkan Google Drive tidak valid atau kedaluwarsa. Coba lagi.']);
+            return redirect()->route('admin.config.index')->withErrors(['drive' => 'Sesi menghubungkan Google Drive tidak valid atau kedaluwarsa. Coba lagi.']);
         }
         if ($request->filled('error') || ! $request->filled('code')) {
-            return redirect()->route('admin.documents.index')->withErrors(['drive' => 'Menghubungkan Google Drive dibatalkan.']);
+            return redirect()->route('admin.config.index')->withErrors(['drive' => 'Menghubungkan Google Drive dibatalkan.']);
         }
 
         try {
@@ -85,12 +85,12 @@ class DriveConnectionController extends Controller
         } catch (Throwable $e) {
             report($e);
 
-            return redirect()->route('admin.documents.index')->withErrors(['drive' => 'Gagal menghubungkan Google Drive: '.Str::limit($e->getMessage(), 300)]);
+            return redirect()->route('admin.config.index')->withErrors(['drive' => 'Gagal menghubungkan Google Drive: '.Str::limit($e->getMessage(), 300)]);
         }
 
         ActivityLog::record('drive_connect', null, ['email' => $email]);
 
-        return redirect()->route('admin.documents.index')->with('status', "Google Drive terhubung dengan {$email}.");
+        return redirect()->route('admin.config.index')->with('status', "Google Drive terhubung dengan {$email}.");
     }
 
     public function destroy(DriveOAuth $oauth): RedirectResponse
@@ -98,6 +98,6 @@ class DriveConnectionController extends Controller
         $oauth->disconnect();
         ActivityLog::record('drive_disconnect');
 
-        return redirect()->route('admin.documents.index')->with('status', 'Google Drive diputuskan. Sinkronisasi berikutnya akan gagal sampai akun dihubungkan lagi.');
+        return redirect()->route('admin.config.index')->with('status', 'Google Drive diputuskan. Sinkronisasi berikutnya akan gagal sampai akun dihubungkan lagi.');
     }
 }

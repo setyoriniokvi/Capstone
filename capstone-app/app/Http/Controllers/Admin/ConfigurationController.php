@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Period;
 use App\Models\PeriodIntegration;
+use App\Services\DocumentService;
+use App\Services\Drive\DriveOAuth;
 use App\Services\PeriodSetup;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,21 +17,23 @@ use Illuminate\View\View;
 /**
  * Menu Konfigurasi (admin prodi & admin fakultas di Dashboard Periode) — per periode:
  *  - WhatsApp (Fonnte): token + nomor WhatsApp pengirim. Token terenkripsi, ditampilkan tersamar; kosong = tanpa nilai.
+ *  - Koneksi Google Drive: mode & kredensial (disimpan lewat DriveConnectionController).
  *  - Folder Google Drive Database: data yang sama dengan Pengaturan Periode (milestones.drive_folder_id).
- * Tombol uji WhatsApp tetap di Reminder Otomatis. Client ID / Client Secret Google Drive ada di kartu Koneksi Google Drive
- * (Sinkronisasi Dokumen, DriveConnectionController::credentials).
+ * Tombol uji WhatsApp tetap di Reminder Otomatis.
  */
 class ConfigurationController extends Controller
 {
-    public function index(): View
+    public function index(DocumentService $documents, DriveOAuth $oauth): View
     {
         $period = Period::workspace();
         abort_unless($period, 404);
-        $config = PeriodIntegration::query()->where('period_id', $period->id)->first();
 
         return view('admin.configuration', [
             'period' => $period->load('milestones'),
-            'config' => $config,
+            'config' => PeriodIntegration::query()->where('period_id', $period->id)->first(),
+            'driveEnabled' => $documents->driveEnabled(),
+            'driveAuth' => PeriodIntegration::driveAuth(),
+            'oauth' => $oauth,
         ]);
     }
 

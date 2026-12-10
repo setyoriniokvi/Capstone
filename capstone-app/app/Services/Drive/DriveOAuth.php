@@ -106,7 +106,7 @@ class DriveOAuth
             return $token;
         }
 
-        $refresh = $this->read()['refresh_token'] ?? throw new RuntimeException('Akun Google Drive belum dihubungkan. Hubungkan di menu Sinkronisasi Dokumen.');
+        $refresh = $this->read()['refresh_token'] ?? throw new RuntimeException('Akun Google Drive belum dihubungkan. Hubungkan di menu Konfigurasi.');
         $response = Http::asForm()->post(self::TOKEN_URL, [
             'refresh_token' => $refresh,
             'client_id' => PeriodIntegration::driveClientId(),
@@ -114,7 +114,7 @@ class DriveOAuth
             'grant_type' => 'refresh_token',
         ]);
         if ($response->json('error') === 'invalid_grant') {
-            throw new RuntimeException('Koneksi Google Drive kedaluwarsa atau dicabut. Hubungkan ulang akun di menu Sinkronisasi Dokumen.');
+            throw new RuntimeException('Koneksi Google Drive kedaluwarsa atau dicabut. Hubungkan ulang akun di menu Konfigurasi.');
         }
 
         $json = $response->throw()->json();

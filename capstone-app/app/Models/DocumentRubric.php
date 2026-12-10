@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DocumentRubric extends Model
 {
+    /** Jenis dokumen yang tidak dinilai lewat rubrik dokumen (tidak ditawarkan sebagai "Dokumen terkait"). */
+    public const UNASSESSED_DOCUMENTS = ['materi_presentasi', 'poster'];
+
     protected $fillable = [
         'indicator_id', 'assessment_points', 'level_5', 'level_4', 'level_3', 'level_2', 'level_1', 'level_0',
     ];

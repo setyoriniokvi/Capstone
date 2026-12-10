@@ -86,7 +86,7 @@ class ClassLecturerTest extends TestCase
         $hsp = $this->profile('HSP')->user;
         $this->actingAs($this->admin)->post(route('admin.quotas.store'), ['scope' => 'dosen', 'lecturer_ids' => [$hsp->id], 'supervise_max' => 1, 'examine_max' => 1] + $values)->assertSessionHasNoErrors();
 
-        PeriodContext::using($this->period, function () use ($hsp) {
+        PeriodContext::using($this->period, function () {
             $balance = new LoadBalanceService;
             $quota = fn (string $code) => $balance->quotaFor($this->profile($code)->user()->first(), $this->period);
             $this->assertSame(['max' => 3, 'source' => 'dosen_kelas'], ['max' => $quota('RWL')['pembimbing']['max'], 'source' => $quota('RWL')['source']]);

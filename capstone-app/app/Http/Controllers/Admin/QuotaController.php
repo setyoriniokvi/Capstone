@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Services\LoadBalanceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 use Illuminate\View\View;
 
@@ -21,8 +20,6 @@ use Illuminate\View\View;
  */
 class QuotaController extends Controller
 {
-    public const FIELDS = ['supervise_min', 'supervise_max', 'examine_min', 'examine_max'];
-
     public function index(LoadBalanceService $balance): View
     {
         $period = Period::workspace();
@@ -52,7 +49,7 @@ class QuotaController extends Controller
             'lecturer_ids' => ['array', 'required_if:scope,dosen'],
             'lecturer_ids.*' => ['integer', 'distinct', User::lecturerRule(active: false)],
         ]);
-        $values = array_intersect_key($data, array_flip(self::FIELDS));
+        $values = array_intersect_key($data, array_flip(LoadQuota::FIELDS));
 
         // Cakupan yang sama menimpa aturan sebelumnya (satu aturan global, satu dosen kelas, & satu per dosen).
         // Dosen kelas disimpan sebagai cakupan "kategori" dengan kategori "dosen_kelas".
@@ -76,7 +73,7 @@ class QuotaController extends Controller
     public function update(Request $request, LoadQuota $quota): RedirectResponse
     {
         $data = $this->validated($request);
-        $quota->update(array_intersect_key($data, array_flip(self::FIELDS)));
+        $quota->update(array_intersect_key($data, array_flip(LoadQuota::FIELDS)));
 
         return back()->with('status', 'Aturan kuota diperbarui.');
     }
@@ -89,7 +86,7 @@ class QuotaController extends Controller
 
         LoadQuota::query()->updateOrCreate(
             ['period_id' => $period->id, 'scope' => 'dosen', 'category' => null, 'lecturer_id' => $lecturer->id],
-            array_fill_keys(self::FIELDS, 0)
+            array_fill_keys(LoadQuota::FIELDS, 0)
         );
 
         return back()->with('status', "Kuota {$lecturer->name} direset menjadi 0.");
@@ -105,7 +102,7 @@ class QuotaController extends Controller
     /** Kuota pembimbing & penguji: 0–99 dan minimum ≤ maksimum (maksimum 0 = tidak menerima tim). */
     private function validated(Request $request, array $extra = []): array
     {
-        $data = $request->validate($extra + array_fill_keys(self::FIELDS, ['required', 'integer', 'between:0,99']), [
+        $data = $request->validate($extra + array_fill_keys(LoadQuota::FIELDS, ['required', 'integer', 'between:0,99']), [
             'lecturer_ids.required_if' => 'Pilih minimal satu dosen.',
         ]);
 

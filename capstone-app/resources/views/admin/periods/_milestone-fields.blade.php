@@ -1,4 +1,4 @@
-{{-- Isian milestone. Jenis milestone: Dokumen (jenis dokumen + tipe file; masuk pengumpulan mahasiswa) atau
+{{-- Isian milestone. Jenis milestone: Dokumen (jenis dokumen + ukuran maksimal file + tipe file; masuk pengumpulan mahasiswa) atau
      Lainnya (tahapan seperti registrasi tim; hanya tampil di dashboard & timeline). Alpine "milestoneCategory".
      $draft (periode baru, belum tersimpan): form tidak dikirim ke server — isiannya disimpan ke draf periode
      (Alpine "periodDraft" saveMilestone) dan ikut terkirim bersama tombol "Buat Periode". --}}
@@ -25,8 +25,8 @@
         </select>
     </div>
 
-    {{-- Dokumen: jenis dokumen + tipe file --}}
-    <div class="sm:col-span-2" x-show="isDocument">
+    {{-- Dokumen: jenis dokumen + ukuran maksimal file + tipe file --}}
+    <div class="sm:col-span-3" x-show="isDocument">
         <label class="field-label" for="m-doc-{{ $uid }}">Jenis dokumen<span class="text-bad-ink" aria-hidden="true"> *</span></label>
         <select id="m-doc-{{ $uid }}" name="document_type" class="input" :disabled="isOther">
             @foreach (config('capstone.document_types') as $k => $l)
@@ -34,7 +34,15 @@
             @endforeach
         </select>
     </div>
-    <fieldset class="sm:col-span-4" x-show="isDocument">
+    <div class="sm:col-span-3" x-show="isDocument">
+        <label class="field-label" for="m-size-{{ $uid }}">Ukuran maksimal file<span class="text-bad-ink" aria-hidden="true"> *</span></label>
+        <select id="m-size-{{ $uid }}" name="max_size_mb" class="input" :disabled="isOther">
+            @foreach (\App\Models\Milestone::SIZE_CHOICES as $mb)
+                <option value="{{ $mb }}" @selected($m->maxSizeMb() === $mb)>{{ $mb }} MB</option>
+            @endforeach
+        </select>
+    </div>
+    <fieldset class="sm:col-span-6" x-show="isDocument">
         <legend class="field-label">Tipe file yang diizinkan<span class="text-bad-ink" aria-hidden="true"> *</span></legend>
         <div class="flex flex-wrap gap-x-5 gap-y-1">
             @foreach (config('capstone.document_file_types') as $ext => $typeLabel)

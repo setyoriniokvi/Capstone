@@ -54,6 +54,9 @@
                     </x-modal>
                 </div>
 
+                {{-- Impor CLO dari Excel / CSV (kode sama = diperbarui, kode baru = ditambah) --}}
+                @include('admin._import', ['type' => 'clo', 'label' => 'CLO', 'button' => true, 'hint' => app(\App\Services\Import\MasterImportService::class)->hint('clo')])
+
                 {{-- Tambah CLO --}}
                 <div x-data="registrationForm" data-open="{{ $adding ? 'true' : 'false' }}">
                     <button type="button" class="btn btn-primary" @click="open" :aria-expanded="expanded"><x-heroicon-o-plus class="h-5 w-5" /> Tambah CLO</button>
@@ -88,7 +91,7 @@
         @if ($clos->isEmpty())
             <div class="border-t border-rule"><x-empty title="Belum ada CLO" icon="squares-2x2">Tambahkan lewat tombol Tambah CLO.</x-empty></div>
         @else
-            <x-scroll-pager class="border-t border-rule">
+            <x-scroll-pager class="border-t border-rule" freeze="2">
                 <table class="data-table w-full min-w-[54rem] table-fixed [&_td]:align-top [&_td]:text-sm [&_td+td]:border-l [&_td]:border-rule [&_tbody_tr:hover_td]:bg-transparent" @change="pick">
                     <colgroup><col class="w-[3rem]"><col class="w-[5.5rem]"><col class="w-[8.5rem]"><col><col class="w-[16rem]"><col class="w-[8rem]"></colgroup>
                     <thead class="{{ $greenHead }}">

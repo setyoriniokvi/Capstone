@@ -53,7 +53,7 @@ class SortingTest extends TestCase
 
         // Dosen, Master Data, Sinkronisasi Dokumen, Tim Mahasiswa, Reminder
         $this->asAdmin()->get(route('admin.lecturers.index', ['urut' => 'kategori']))->assertOk()->assertSee('id="urut-dosen"', false);
-        $this->asAdmin()->get(route('admin.master-data.index', ['urut' => 'nama']))->assertOk()->assertDontSee('id="urut-log"', false);
+        $this->asAdmin()->get(route('admin.logs.index', ['urut' => 'nama']))->assertOk()->assertDontSee('id="urut-log"', false);
         $this->asAdmin()->get(route('admin.documents.index', ['urut' => 'tim']))->assertOk()->assertSee('id="urut-dokumen"', false);
         $this->asAdmin()->get(route('admin.monitoring.progress', ['urut' => 'kategori', 'arah' => 'desc']))->assertOk()->assertSee('id="urut-progres"', false);
         $this->asAdmin()->get(route('admin.reminders.index', ['urut' => 'nama']))->assertOk()->assertSee('id="urut-pengiriman"', false);
@@ -67,9 +67,9 @@ class SortingTest extends TestCase
             ->assertSee('data-sort-scope', false)->assertSee('data-default="terbaru" data-dir="desc"', false)
             ->assertDontSee('id="urut-riwayat-tim"', false);
         // Riwayat registrasi tim pindah ke Master Data Mahasiswa; Sort-nya berparameter sendiri (tidak bentrok dengan Sort log)
-        $this->asAdmin()->get(route('admin.master-data.index', ['urut_riwayat' => 'kategori', 'arah_riwayat' => 'desc']))->assertOk()
+        $this->asAdmin()->get(route('admin.logs.index', ['urut_riwayat' => 'kategori', 'arah_riwayat' => 'desc']))->assertOk()
             ->assertSee('id="urut-riwayat-tim"', false)->assertSee('Log Registrasi Tim')->assertSee('urut_riwayat=', false);
-        $this->asAdmin()->get(route('admin.master-data.index', ['tab' => 'dosen']))->assertOk()->assertDontSee('Log Registrasi Tim');
+        $this->asAdmin()->get(route('admin.logs.index', ['tab' => 'dosen']))->assertOk()->assertDontSee('Log Registrasi Tim');
         // Data tetap: bawaan kolom paling kiri naik
         $this->asAdmin()->get(route('admin.lecturer-topics.index'))->assertOk()
             ->assertSee('data-default="topik" data-dir="asc"', false)->assertSee('data-sort-topik=', false)->assertSee('data-sort-no', false);

@@ -39,11 +39,11 @@ class ShowcaseSeederTest extends TestCase
         $prodi = User::query()->where('email', 'prodi@demo.test')->firstOrFail();
         foreach (['admin.dashboard', 'admin.teams.index', 'admin.topics.index', 'admin.lecturer-topics.index', 'admin.quotas.index', 'admin.plotting.index',
             'admin.monitoring.progress', 'admin.monitoring.assessments', 'admin.reminders.index', 'admin.documents.index', 'admin.recap.index', 'admin.raw-scores.index',
-            'admin.students.index', 'admin.lecturers.index', 'admin.master-data.index', 'admin.indicators.index', 'admin.files.index'] as $route) {
+            'admin.students.index', 'admin.lecturers.index', 'admin.logs.index', 'admin.master-data.index', 'admin.indicators.index', 'admin.files.index'] as $route) {
             $this->actingAs($prodi)->get(route($route))->assertOk();
         }
         $this->actingAs($prodi)->get(route('admin.teams.index'))->assertSee('Tim Bahari')->assertSee('Tim Gemilang');
-        $this->actingAs($prodi)->get(route('admin.master-data.index'))->assertSee('Tim Nusantara')->assertSee('Log Registrasi Tim');
+        $this->actingAs($prodi)->get(route('admin.logs.index'))->assertSee('Tim Nusantara')->assertSee('Log Registrasi Tim');
         $this->actingAs($prodi)->get(route('admin.recap.index'))->assertSee('Tim Nusantara');
 
         $lecturer = fn (string $key) => User::query()->where('email', "{$key}@demo.test")->firstOrFail();

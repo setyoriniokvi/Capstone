@@ -23,7 +23,7 @@
         <form method="GET" action="{{ route('mahasiswa.documents.index') }}" @submit.prevent="apply" class="mb-6">
             <label for="rentang" class="sr-only">Rentang deadline</label>
             <select id="rentang" name="rentang" data-filter="rentang" class="input min-h-[48px] w-full rounded-xl sm:w-64" @change="filter">
-                @foreach (\App\Http\Controllers\Student\DocumentController::RANGES as $key => $label)
+                @foreach ($ranges as $key => $label)
                     <option value="{{ $key }}" @selected($range === $key)>{{ $label }}</option>
                 @endforeach
             </select>
@@ -47,7 +47,7 @@
                             @endphp
                             @php
                                 // Rentang deadline: "semua" selalu; "7" / "30" bila deadline antara sekarang dan 7 / 30 hari ke depan
-                                $ranges = collect(\App\Http\Controllers\Student\DocumentController::RANGES)->keys()
+                                $ranges = collect($ranges)->keys()
                                     ->filter(fn ($key) => $key === 'semua' || $m->due_at->between(now(), now()->addDays((int) $key)))->implode('|');
                             @endphp
                             <li x-data="disclosure" data-filter-item data-filter-rentang="{{ $ranges }}" class="grid gap-x-5 gap-y-4 py-5 sm:grid-cols-[2.5rem_minmax(0,1fr)_16rem]">

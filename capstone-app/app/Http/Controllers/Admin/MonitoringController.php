@@ -7,17 +7,17 @@ use App\Models\Assessment;
 use App\Models\AssessmentComponent;
 use App\Models\OralRubricLevel;
 use App\Models\Period;
-use App\Support\Sorting;
 use App\Models\ReminderDispatch;
 use App\Models\Team;
+use App\Models\Topic;
 use App\Models\User;
 use App\Services\Reminders\ReminderSender;
 use App\Services\ReminderService;
 use App\Services\ScoreCalculator;
 use App\Services\TeamRegistration;
+use App\Support\Sorting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /** F11 progres tim & dosen; F12 monitoring penilaian + reminder. */
@@ -54,7 +54,7 @@ class MonitoringController extends Controller
             Sorting::apply($query, $request, [
                 'nama' => 'name',
                 'terbaru' => 'created_at',
-                'kategori' => fn ($q, $dir) => $q->orderBy(\App\Models\Topic::query()->select('source')->whereColumn('topics.id', 'teams.final_topic_id')->limit(1), $dir),
+                'kategori' => fn ($q, $dir) => $q->orderBy(Topic::query()->select('source')->whereColumn('topics.id', 'teams.final_topic_id')->limit(1), $dir),
             ], 'nama');
         }
         $teams = $query?->paginate(25)->withQueryString();
@@ -73,7 +73,7 @@ class MonitoringController extends Controller
             'teams' => $teams,
             'peminatan' => $peminatan,
             'openTeam' => $request->integer('tim'),
-            'students' => $period ? TeamController::availableStudents($period) : collect(),
+            'students' => $period ? app(TeamRegistration::class)->availableStudents($period) : collect(),
             'docMilestones' => $period?->milestones->where('kind', 'dokumen')->values() ?? collect(),
             'minLogbooks' => Period::minLogbooks($period),
         ]);

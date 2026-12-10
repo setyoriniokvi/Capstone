@@ -10,7 +10,7 @@
     $leaderChip = 'ml-1.5 rounded-md border border-rule bg-sunken px-2 py-0.5 text-caption font-medium text-muted inline-block whitespace-nowrap';
     $chip = 'rounded-md border border-rule bg-sunken px-2 py-0.5 text-caption font-medium text-muted';
     $holder = fn ($team, string $role) => $role === 'pembimbing' ? $team->supervisor : $team->examiner;
-    $teamSpecs = $teams->mapWithKeys(fn ($t) => [$t->id => \App\Http\Controllers\Admin\PlottingController::teamSpecializations($t)]);
+    $teamSpecs = $teams->mapWithKeys(fn ($t) => [$t->id => $t->memberSpecializations()]);
 @endphp
 <section x-data="tableFilter" data-table-filter data-sort-scope class="panel overflow-hidden" aria-labelledby="plot-tim-judul">
     <div class="flex items-center justify-between gap-3 px-5 py-4 sm:px-6">
@@ -39,7 +39,7 @@
                 'missing' => ['Dosen', ['pembimbing' => 'Belum ada dosen pembimbing', 'penguji' => 'Belum ada dosen penguji']],
             ]])
         </div>
-        <x-scroll-pager>
+        <x-scroll-pager freeze="1">
             <table class="data-table w-full min-w-[70rem] table-fixed border-t border-rule {{ $cells }} [&_tbody_tr:hover_td]:bg-transparent">
                 <colgroup><col class="w-[11%]"><col class="w-[14%]"><col class="w-[14%]"><col class="w-[14%]"><col class="w-[13%]"><col class="w-[17%]"><col class="w-[17%]"></colgroup>
                 <thead class="{{ $greenHead }}"><tr><th>Nama tim</th><th>Anggota</th><th>Peminatan</th><th>Topik Final</th><th>Status topik</th><th>Dosen Pembimbing</th><th>Dosen Penguji</th></tr></thead>

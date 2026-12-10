@@ -8,7 +8,7 @@
 
     @if ($appSender && ! $fonnteReady)
         <p class="mb-6 rounded-lg border border-warn-line bg-warn-tint px-4 py-3 text-sm text-warn-ink">
-            <span class="font-medium">Token Fonnte belum diisi.</span> Isi <span class="code">FONNTE_TOKEN</span> di file <span class="code">.env</span> agar reminder WhatsApp dapat dikirim.
+            <span class="font-medium">Token Fonnte belum diisi.</span> Isi token Fonnte di menu <a href="{{ route('admin.config.index') }}" class="link">Konfigurasi</a> agar reminder WhatsApp dapat dikirim.
         </p>
     @elseif (! $appSender && ! $automationReady)
         <p class="mb-6 rounded-lg border border-warn-line bg-warn-tint px-4 py-3 text-sm text-warn-ink">

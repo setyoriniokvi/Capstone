@@ -83,16 +83,34 @@ Route::middleware(['auth', 'role:admin,admin_prodi', 'admin.period'])->prefix('a
     // F3 / F4 + impor
     Route::resource('dosen', Admin\LecturerController::class)->parameters(['dosen' => 'lecturer'])->names('lecturers')->only('index', 'store', 'update');
     Route::post('dosen/{lecturer}/status', [Admin\LecturerController::class, 'toggle'])->name('lecturers.toggle');
+    // Log (dulu "Master Data", hanya dilihat) dan Master Data (CRUD penuh data periode; hapus = ketik "Hapus <nama>")
+    Route::get('log', [Admin\LogController::class, 'index'])->name('logs.index');
     Route::get('master-data', [Admin\MasterDataController::class, 'index'])->name('master-data.index');
+    Route::prefix('master-data')->name('master-data.')->controller(Admin\MasterDataController::class)->group(function () {
+        Route::delete('mahasiswa/{student}', 'destroyStudent')->name('students.destroy');
+        Route::delete('dosen/{lecturer}', 'destroyLecturer')->name('lecturers.destroy');
+        Route::post('tim', 'saveTeam')->name('teams.store');
+        Route::put('tim/{team}', 'saveTeam')->name('teams.update');
+        Route::delete('tim/{team}', 'destroyTeam')->name('teams.destroy');
+        Route::post('topik-mandiri', 'storeIndependentTopic')->name('topics.store');
+        Route::put('topik-mandiri/{topic}', 'updateIndependentTopic')->name('topics.update');
+        Route::delete('topik/{topic}', 'destroyTopic')->name('topics.destroy');
+        Route::post('bimbingan', 'storeLogbook')->name('logbooks.store');
+        Route::put('bimbingan/{logbook}', 'updateLogbook')->name('logbooks.update');
+        Route::delete('bimbingan/{logbook}', 'destroyLogbook')->name('logbooks.destroy');
+        Route::post('dokumen', 'storeDocument')->name('documents.store');
+        Route::put('dokumen/{document}', 'updateDocument')->name('documents.update');
+        Route::delete('dokumen/{document}', 'destroyDocument')->name('documents.destroy');
+    });
     Route::get('mahasiswa', [Admin\StudentController::class, 'index'])->name('students.index');
     Route::post('mahasiswa', [Admin\StudentController::class, 'store'])->name('students.store');
     Route::put('mahasiswa/{student}', [Admin\StudentController::class, 'update'])->name('students.update');
     Route::post('mahasiswa/{student}/status', [Admin\StudentController::class, 'toggle'])->name('students.toggle');
     Route::put('mahasiswa/{student}/peminatan', [Admin\StudentController::class, 'specialization'])->name('students.specialization');
-    Route::get('impor/{type}/template', [Admin\ImportController::class, 'template'])->whereIn('type', ['dosen', 'mahasiswa', 'tim'])->name('imports.template');
-    Route::post('impor/{type}', [Admin\ImportController::class, 'preview'])->whereIn('type', ['dosen', 'mahasiswa', 'tim'])->name('imports.preview');
-    Route::get('impor/{type}/pratinjau', [Admin\ImportController::class, 'show'])->whereIn('type', ['dosen', 'mahasiswa', 'tim'])->name('imports.show');
-    Route::post('impor/{type}/simpan', [Admin\ImportController::class, 'commit'])->whereIn('type', ['dosen', 'mahasiswa', 'tim'])->name('imports.commit');
+    Route::get('impor/{type}/template', [Admin\ImportController::class, 'template'])->whereIn('type', ['dosen', 'mahasiswa', 'tim', 'clo', 'indikator', 'rubrik'])->name('imports.template');
+    Route::post('impor/{type}', [Admin\ImportController::class, 'preview'])->whereIn('type', ['dosen', 'mahasiswa', 'tim', 'clo', 'indikator', 'rubrik'])->name('imports.preview');
+    Route::get('impor/{type}/pratinjau', [Admin\ImportController::class, 'show'])->whereIn('type', ['dosen', 'mahasiswa', 'tim', 'clo', 'indikator', 'rubrik'])->name('imports.show');
+    Route::post('impor/{type}/simpan', [Admin\ImportController::class, 'commit'])->whereIn('type', ['dosen', 'mahasiswa', 'tim', 'clo', 'indikator', 'rubrik'])->name('imports.commit');
 
     // F4 / F6 — tim & approval registrasi
     Route::get('tim', [Admin\TeamController::class, 'index'])->name('teams.index');
@@ -129,6 +147,11 @@ Route::middleware(['auth', 'role:admin,admin_prodi', 'admin.period'])->prefix('a
     Route::get('plotting', [Admin\PlottingController::class, 'index'])->name('plotting.index');
     Route::post('plotting/tim/{team}', [Admin\PlottingController::class, 'storeTeam'])->name('plotting.team');
     Route::delete('plotting/{assignment}', [Admin\PlottingController::class, 'destroy'])->name('plotting.destroy');
+
+    // Konfigurasi per periode: WhatsApp (Fonnte), Google Drive (OAuth), Folder Google Drive Database
+    Route::get('konfigurasi', [Admin\ConfigurationController::class, 'index'])->name('config.index');
+    Route::put('konfigurasi/whatsapp', [Admin\ConfigurationController::class, 'whatsapp'])->name('config.whatsapp');
+    Route::put('konfigurasi/folder-drive', [Admin\ConfigurationController::class, 'folders'])->name('config.folders');
 
     // F11 / F12
     Route::get('monitoring/progres', [Admin\MonitoringController::class, 'progress'])->name('monitoring.progress');
@@ -183,6 +206,7 @@ Route::middleware(['auth', 'role:admin,admin_prodi', 'admin.period'])->prefix('a
 
     // F33 / F40 — status sinkronisasi dokumen
     Route::get('dokumen', [Admin\DocumentController::class, 'index'])->name('documents.index');
+    Route::put('google-drive/kredensial', [Admin\DriveConnectionController::class, 'credentials'])->name('drive.credentials');
     Route::get('google-drive/hubungkan', [Admin\DriveConnectionController::class, 'connect'])->name('drive.connect');
     Route::get('google-drive/callback', [Admin\DriveConnectionController::class, 'callback'])->name('drive.callback');
     Route::delete('google-drive', [Admin\DriveConnectionController::class, 'destroy'])->name('drive.disconnect');

@@ -10,6 +10,7 @@ use App\Models\LoadQuota;
 use App\Models\Logbook;
 use App\Models\Milestone;
 use App\Models\OralRubricLevel;
+use App\Models\PeerAspect;
 use App\Models\PeerReview;
 use App\Models\Period;
 use App\Models\RegistrationRule;
@@ -518,7 +519,7 @@ class ShowcaseSeeder extends Seeder
                 }
                 foreach ($aspects as $a => $aspect) {
                     PeerReview::create(['team_id' => $team->id, 'reviewer_id' => $reviewer->user_id, 'reviewee_id' => $reviewee->user_id,
-                        'aspect' => $aspect, 'score' => \App\Models\PeerAspect::POINTS[max(1, min(5, $pattern[$a % count($pattern)] - (($r + $a) % 4 === 0 ? 1 : 0)))]]);
+                        'aspect' => $aspect, 'score' => PeerAspect::POINTS[max(1, min(5, $pattern[$a % count($pattern)] - (($r + $a) % 4 === 0 ? 1 : 0)))]]);
                 }
             }
         }

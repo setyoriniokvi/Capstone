@@ -3,28 +3,54 @@
 namespace Tests\Feature;
 
 use App\Models\Assessment;
+use App\Models\AssessmentComponent;
+use App\Models\Clo;
 use App\Models\Document;
+use App\Models\DocumentRubric;
 use App\Models\DocumentVersion;
+use App\Models\DriveOperation;
 use App\Models\ForbiddenKeyword;
+use App\Models\Indicator;
+use App\Models\LoadQuota;
 use App\Models\Logbook;
+use App\Models\OralRubricLevel;
+use App\Models\PeerAspect;
 use App\Models\PeerReview;
 use App\Models\Period;
+use App\Models\PeriodIntegration;
 use App\Models\ReminderDispatch;
+use App\Models\ReminderRule;
+use App\Models\SupportFile;
 use App\Models\Team;
 use App\Models\TeamLecturer;
 use App\Models\Topic;
 use App\Models\TopicApplication;
+use App\Models\TopicInstruction;
 use App\Models\User;
+use App\Notifications\SystemNotice;
 use App\Services\Drive\DriveGateway;
+use App\Services\Drive\DriveOAuth;
 use App\Services\LoadBalanceService;
+use App\Services\QrService;
+use App\Services\RecapExporter;
+use App\Services\ReminderService;
 use App\Services\ScoreCalculator;
+use App\Services\TopicService;
 use Database\Seeders\DemoSeeder;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -32,13 +58,21 @@ class WorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** Kredensial layanan luar per periode (menu Konfigurasi / Koneksi Google Drive) untuk semua periode. */
+    private function integrations(array $values): void
+    {
+        foreach (Period::query()->pluck('id') as $id) {
+            PeriodIntegration::store($id, $values, User::query()->where('role', 'admin')->value('id'));
+        }
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->seed();
         $this->seed(DemoSeeder::class);
         // Admin bekerja di dalam Dashboard Periode (periode aktif demo)
-        $this->withSession([\App\Models\Period::WORKSPACE_KEY => \App\Models\Period::active()->id]);
+        $this->withSession([Period::WORKSPACE_KEY => Period::active()->id]);
         $this->withoutVite();
         Storage::fake('local');
     }
@@ -222,7 +256,7 @@ class WorkflowTest extends TestCase
             ->assertSee('data-filter="peminatan"', false)->assertSee($spec)->assertSee('Tidak ada pengajuan dari tim dengan peminatan ini.');
         $khsMember = $team->members()->whereNotNull('khs_path')->first();
         if ($khsMember) {
-            \Illuminate\Support\Facades\Storage::disk('local')->put($khsMember->khs_path, 'pdf');
+            Storage::disk('local')->put($khsMember->khs_path, 'pdf');
             $this->actingAs($coProposer)->get(route('attachments.download', [$team, $khsMember, 'khs']))->assertOk();
             $this->actingAs($this->user('dosen5@gmail.com'))->get(route('attachments.download', [$team, $khsMember, 'khs']))->assertForbidden();
         }
@@ -271,7 +305,7 @@ class WorkflowTest extends TestCase
         $this->actingAs($admin)->post(route('admin.periods.components.store', $period), ['label' => 'Seminar Kemajuan', 'roles' => ['penguji'], 'opens_at' => now()->toDateTimeString()])->assertSessionHasErrors('due_at');
         $this->actingAs($admin)->post(route('admin.periods.components.store', $period), ['label' => 'Seminar Kemajuan', 'roles' => ['penguji', 'pembimbing']])->assertSessionHasNoErrors();
 
-        $component = \App\Models\AssessmentComponent::query()->where('label', 'Seminar Kemajuan')->firstOrFail();
+        $component = AssessmentComponent::query()->where('label', 'Seminar Kemajuan')->firstOrFail();
         $this->assertSame('seminar_kemajuan', $component->key);
         $this->assertSame(['pembimbing', 'penguji'], $component->roles);
         $this->assertFalse($period->assessmentWindows()->where('component', 'seminar_kemajuan')->exists());
@@ -284,11 +318,11 @@ class WorkflowTest extends TestCase
         $this->assertTrue($period->assessmentWindows()->where('component', 'seminar_kemajuan')->exists());
 
         // Pembimbing dan penguji sama-sama berwenang menilai; masing-masing muncul di daftar penilaian
-        $indicator = \App\Models\Indicator::query()->firstOrFail();
+        $indicator = Indicator::query()->firstOrFail();
         DB::table('indicator_component_weights')->insert(['indicator_id' => $indicator->id, 'component' => 'seminar_kemajuan', 'weight' => 10]);
         $this->actingAs($team->supervisor->lecturer)->get(route('dosen.assessments.edit', [$team, 'seminar_kemajuan']))->assertOk();
         $this->actingAs($team->examiner->lecturer)->get(route('dosen.assessments.edit', [$team, 'seminar_kemajuan']))->assertOk();
-        $rows = app(\App\Services\ReminderService::class)->incompleteAssessments($period)->where('component', 'seminar_kemajuan')->where('team.id', $team->id);
+        $rows = app(ReminderService::class)->incompleteAssessments($period)->where('component', 'seminar_kemajuan')->where('team.id', $team->id);
         $this->assertSame(['pembimbing', 'penguji'], $rows->pluck('role')->sort()->values()->all());
 
         // Nilai keduanya wajib final, poinnya dirata-rata: tingkat 5 (95) & 3 (70) dari bobot 10 → (9,5 + 7) / 2 = 8,25
@@ -347,7 +381,7 @@ class WorkflowTest extends TestCase
         $this->actingAs($admin)->withSession($session)->get(route('admin.teams.index'))->assertOk()
             ->assertSee('data-requirement="'.($failed ? 'belum' : 'terpenuhi').'"', false)
             ->assertSee('data-search="'.mb_strtolower($pending->name), false)->assertDontSee('riwayat-judul', false);
-        $this->actingAs($admin)->withSession($session)->get(route('admin.master-data.index'))->assertOk()
+        $this->actingAs($admin)->withSession($session)->get(route('admin.logs.index'))->assertOk()
             ->assertSee('riwayat-judul', false)->assertSee($accepted->name);
 
         $this->actingAs($admin)->withSession($session)->post(route('admin.teams.reject-many'), [])->assertSessionHasErrors('teams');
@@ -381,7 +415,7 @@ class WorkflowTest extends TestCase
         // Isian kosong / Hapus = tanpa instruksi
         $this->actingAs($admin)->withSession($session)->put(route('admin.topic-instructions.update', 'mandiri'), ['body' => '  '])->assertSessionHasNoErrors();
         $this->actingAs($admin)->withSession($session)->delete(route('admin.topic-instructions.destroy', 'dosen'))->assertSessionHasNoErrors();
-        $this->assertSame(0, \App\Models\TopicInstruction::query()->count());
+        $this->assertSame(0, TopicInstruction::query()->count());
     }
 
     public function test_admin_topic_approval_tabs_bulk_approve_and_bank_crud(): void
@@ -409,12 +443,12 @@ class WorkflowTest extends TestCase
 
         // Kata kunci terlarang dipisah per jenis topik: kata kunci topik dosen tidak menandai topik mandiri
         $this->actingAs($admin)->withSession($session)->post(route('admin.keywords.store'), ['source' => 'dosen', 'keyword' => 'Blockchain'])->assertSessionHasNoErrors();
-        $service = app(\App\Services\TopicService::class);
+        $service = app(TopicService::class);
         $this->assertSame(['blockchain'], $service->keywordHits('Sistem blockchain logistik', 'dosen'));
         $this->assertSame([], $service->keywordHits('Sistem blockchain logistik', 'mandiri'));
 
         // Kata kunci baru langsung menandai topik dosen yang sudah menunggu approval; dihapus → tanda hilang
-        $word = \Illuminate\Support\Str::lower(\Illuminate\Support\Str::before($lecturerTopic->title, ' '));
+        $word = Str::lower(Str::before($lecturerTopic->title, ' '));
         $this->actingAs($admin)->withSession($session)->post(route('admin.keywords.store'), ['source' => 'dosen', 'keyword' => $word])->assertSessionHasNoErrors();
         $this->assertSame([$word], $lecturerTopic->fresh()->keyword_hits);
         $this->assertSame([], $independent->fresh()->keyword_hits ?? []);
@@ -518,7 +552,7 @@ class WorkflowTest extends TestCase
         // Dosen tertentu wajib memilih dosen; boleh lebih dari satu sekaligus
         $this->actingAs($admin)->withSession($session)->post(route('admin.quotas.store'), ['scope' => 'dosen'] + $values)->assertSessionHasErrors('lecturer_ids');
         $this->actingAs($admin)->withSession($session)->post(route('admin.quotas.store'), ['scope' => 'dosen', 'lecturer_ids' => [$a->id, $b->id]] + $values)->assertSessionHasNoErrors();
-        $quotas = \App\Models\LoadQuota::query()->where('period_id', $period->id)->where('scope', 'dosen')->whereIn('lecturer_id', [$a->id, $b->id])->get();
+        $quotas = LoadQuota::query()->where('period_id', $period->id)->where('scope', 'dosen')->whereIn('lecturer_id', [$a->id, $b->id])->get();
         $this->assertCount(2, $quotas);
         $this->assertSame(4, app(LoadBalanceService::class)->quotaFor($a, $period)['pembimbing']['max']);
 
@@ -538,14 +572,14 @@ class WorkflowTest extends TestCase
             ->assertSee('Kuota per dosen')->assertSee('Cari kode atau nama dosen')->assertSee('Aturan per dosen')->assertDontSee('Mengikuti aturan global');
         $this->actingAs($admin)->withSession($session)->delete(route('admin.quotas.destroy', $quota))->assertSessionHasNoErrors();
         $this->assertModelMissing($quota);
-        $global = \App\Models\LoadQuota::query()->where('period_id', $period->id)->where('scope', 'global')->first();
+        $global = LoadQuota::query()->where('period_id', $period->id)->where('scope', 'global')->first();
         $this->assertSame((int) $global->supervise_max, (new LoadBalanceService)->quotaFor($quota->lecturer, $period)['pembimbing']['max']);
     }
 
     public function test_mark_all_notifications_read_in_background(): void
     {
         $user = $this->user('dosen@gmail.com');
-        \App\Notifications\SystemNotice::sendTo([$user], 'Uji', 'Notifikasi uji.');
+        SystemNotice::sendTo([$user], 'Uji', 'Notifikasi uji.');
         $this->assertGreaterThan(0, $user->unreadNotifications()->count());
 
         // Lonceng memanggil di latar belakang (JSON) → 204 tanpa redirect
@@ -936,8 +970,8 @@ class WorkflowTest extends TestCase
 
         // Format template iGadis (sheet "Indikator Draft -> Igadis"): identitas A–F digabung 4 baris; kolom bentuk penilaian ×
         // CLO berbobot dengan judul bentuk penilaian · CLO · CLO iGadis · bobot; data mulai baris 5; NA = rumus total
-        $path = app(\App\Services\RecapExporter::class)->toIgadis(collect([['team' => $team] + $result]));
-        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet();
+        $path = app(RecapExporter::class)->toIgadis(collect([['team' => $team] + $result]));
+        $sheet = IOFactory::load($path)->getActiveSheet();
         unlink($path);
         $this->assertSame(['COURSEID', 'SUBJECTCODE', 'CLASS', 'STUDENTID', 'OLDSTUDENTID', 'FULLNAME'],
             array_map(fn ($c) => $sheet->getCell("{$c}1")->getValue(), ['A', 'B', 'C', 'D', 'E', 'F']));
@@ -952,8 +986,8 @@ class WorkflowTest extends TestCase
         $this->assertSame($student->name, $sheet->getCell('F5')->getValue());
         $this->assertNull($sheet->getCell('A5')->getValue());
         $this->assertIsNumeric($sheet->getCell('G5')->getValue());      // proposal sudah final
-        $columns = app(\App\Services\RecapExporter::class)->igadisColumns();
-        $peerCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(7 + collect($columns)->search(fn ($c) => $c['component'] === 'peer_review'));
+        $columns = app(RecapExporter::class)->igadisColumns();
+        $peerCol = Coordinate::stringFromColumnIndex(7 + collect($columns)->search(fn ($c) => $c['component'] === 'peer_review'));
         $this->assertSame('PLO03-CLO04', $sheet->getCell("{$peerCol}3")->getValue());
         $this->assertNull($sheet->getCell("{$peerCol}5")->getValue());  // peer review belum lengkap → kosong
         $this->assertStringStartsWith('=(G5*0.06+', (string) $sheet->getCell("{$last}5")->getValue());
@@ -1009,7 +1043,7 @@ class WorkflowTest extends TestCase
         $student = $team->activeUsers()->first();
         $proposalStage = fn () => app(ScoreCalculator::class)->componentSummary($team->fresh())->firstWhere('component', 'proposal');
         $this->assertSame('belum', $proposalStage()['status']);
-        $this->assertTrue(app(\App\Services\ReminderService::class)->incompleteAssessments($team->period)
+        $this->assertTrue(app(ReminderService::class)->incompleteAssessments($team->period)
             ->contains(fn ($r) => $r['team']->id === $team->id && $r['component'] === 'proposal' && ! $r['done']));
 
         // Simpan Final ditolak selama ada indikator yang belum dinilai (skor yang dikirim ikut dibatalkan)
@@ -1030,7 +1064,7 @@ class WorkflowTest extends TestCase
         $this->assertNotNull($assessment->fresh()->submitted_at);
         $this->assertSame('final', $proposalStage()['status']);
         $this->actingAs($student)->get(route('mahasiswa.assessments.index'))->assertOk()->assertSee('Sudah dinilai');
-        $this->assertFalse(app(\App\Services\ReminderService::class)->incompleteAssessments($team->period)
+        $this->assertFalse(app(ReminderService::class)->incompleteAssessments($team->period)
             ->contains(fn ($r) => $r['team']->id === $team->id && $r['component'] === 'proposal' && $r['lecturer']->id === $lecturer->id && ! $r['done']));
         $this->actingAs($lecturer)->get(route('dosen.assessments.index'))->assertSee('Sudah dinilai');
         $this->actingAs($lecturer)->put($route('dosen.assessments.update'), ['feedback' => 'Baik'])->assertSessionHasNoErrors();
@@ -1044,22 +1078,22 @@ class WorkflowTest extends TestCase
     public function test_assessment_master_matches_rubric_workbook(): void
     {
         $calculator = app(ScoreCalculator::class);
-        $this->assertSame(8, \App\Models\Clo::query()->count());
-        $this->assertSame(30, \App\Models\Indicator::query()->count());
-        $this->assertSame(30, \App\Models\DocumentRubric::query()->count());
-        $this->assertSame([5, 4, 3, 2, 1], \App\Models\OralRubricLevel::query()->orderByDesc('level')->pluck('level')->all());
+        $this->assertSame(8, Clo::query()->count());
+        $this->assertSame(30, Indicator::query()->count());
+        $this->assertSame(30, DocumentRubric::query()->count());
+        $this->assertSame([5, 4, 3, 2, 1], OralRubricLevel::query()->orderByDesc('level')->pluck('level')->all());
         $summary = $calculator->weightSummary();
         $this->assertEquals(100, $summary['clo_total']);
         foreach ($summary['components'] as $component => $totals) {
             $this->assertEquals($totals['clo'], $totals['indicator'], "Bobot CLO = bobot indikator pada {$component}");
         }
-        $this->assertSame('dokumen_lisan', \App\Models\Indicator::query()->where('code', '1.1')->value('scheme'));
+        $this->assertSame('dokumen_lisan', Indicator::query()->where('code', '1.1')->value('scheme'));
     }
 
     public function test_admin_manages_clos_in_bulk(): void
     {
         $admin = $this->user('admin@gmail.com');
-        $clo8 = \App\Models\Clo::query()->where('code', 'CLO8')->firstOrFail();
+        $clo8 = Clo::query()->where('code', 'CLO8')->firstOrFail();
 
         // Tabel resume: CLO · Komponen Penilaian · Skema · Bobot, total di bawah
         $this->actingAs($admin)->get(route('admin.clos.index'))->assertOk()
@@ -1070,7 +1104,7 @@ class WorkflowTest extends TestCase
         $base = ['description' => 'Mampu menguji coba', 'assessment_scheme' => 'Capstone Design dan Project'];
         $this->actingAs($admin)->post(route('admin.clos.store'), $base + ['code' => 'CLO1'])->assertSessionHasErrors('code');
         $this->actingAs($admin)->post(route('admin.clos.store'), $base + ['code' => 'clo9', 'weights' => ['proposal' => 2, 'pameran' => 1]])->assertSessionHasNoErrors();
-        $clo9 = \App\Models\Clo::query()->where('code', 'CLO9')->firstOrFail();
+        $clo9 = Clo::query()->where('code', 'CLO9')->firstOrFail();
         $this->assertEquals(3, $clo9->weight);
 
         // Edit Pilihan: beberapa CLO sekaligus (boleh bertukar kode), kode bentrok ditolak
@@ -1094,7 +1128,7 @@ class WorkflowTest extends TestCase
     public function test_admin_manages_indicators_and_components_in_bulk(): void
     {
         $admin = $this->user('admin@gmail.com');
-        $clo1 = \App\Models\Clo::query()->where('code', 'CLO1')->firstOrFail();
+        $clo1 = Clo::query()->where('code', 'CLO1')->firstOrFail();
         $base = ['clo_id' => $clo1->id, 'name' => 'Indikator uji', 'evidence' => 'Bab 1', 'scheme' => 'dokumen'];
 
         // Tabel seperti lembar Indikator: centang baris, centang judul kolom bentuk penilaian, baris total
@@ -1106,7 +1140,7 @@ class WorkflowTest extends TestCase
         // Tambah: ID unik, bobot % = jumlah bobot per bentuk penilaian
         $this->actingAs($admin)->post(route('admin.indicators.store'), $base + ['code' => '1.1'])->assertSessionHasErrors('code');
         $this->actingAs($admin)->post(route('admin.indicators.store'), $base + ['code' => '1.9', 'weights' => ['proposal' => 1, 'pameran' => 0.5]])->assertSessionHasNoErrors();
-        $new = \App\Models\Indicator::query()->where('code', '1.9')->firstOrFail();
+        $new = Indicator::query()->where('code', '1.9')->firstOrFail();
         $this->assertEquals(1.5, $new->weight);
 
         // Edit Pilihan: indikator + bentuk penilaian sekaligus; peer review tidak dapat diubah
@@ -1118,19 +1152,19 @@ class WorkflowTest extends TestCase
             'components' => ['pameran' => ['label' => 'Pameran Prototipe', 'roles' => ['penguji', 'pembimbing']]],
         ])->assertSessionHasNoErrors();
         $this->assertSame(['1.8', 'Indikator baru', 2.0], [$new->fresh()->code, $new->fresh()->name, $new->fresh()->weight]);
-        $pameran = \App\Models\AssessmentComponent::query()->where('key', 'pameran')->first();
+        $pameran = AssessmentComponent::query()->where('key', 'pameran')->first();
         $this->assertSame(['Pameran Prototipe', ['pembimbing', 'penguji']], [$pameran->label, $pameran->roles]);
 
         // Hapus Pilihan: indikator yang sudah dinilai / bentuk penilaian yang sudah bernilai ditolak; selain itu terhapus
         $team = Team::query()->where('name', 'Tim Arunika')->first();
-        $used = \App\Models\Indicator::query()->where('code', '1.1')->first();
+        $used = Indicator::query()->where('code', '1.1')->first();
         $assessment = Assessment::query()->firstOrCreate(['team_id' => $team->id, 'assessor_id' => $team->supervisor->lecturer_id, 'component' => 'proposal'], ['assessor_role' => 'pembimbing', 'status' => 'draft']);
         $assessment->scores()->updateOrCreate(['indicator_id' => $used->id], ['score' => 4, 'factor' => 1]);
         $this->actingAs($admin)->delete(route('admin.indicators.destroy-many'), ['ids' => [$used->id]])->assertSessionHasErrors('selection');
         $this->actingAs($admin)->delete(route('admin.indicators.destroy-many'), ['components' => ['proposal']])->assertSessionHasErrors('selection');
         $this->actingAs($admin)->delete(route('admin.indicators.destroy-many'), ['ids' => [$new->id], 'components' => ['pameran']])->assertSessionHasNoErrors();
         $this->assertModelMissing($new);
-        $this->assertNull(\App\Models\AssessmentComponent::query()->where('key', 'pameran')->first());
+        $this->assertNull(AssessmentComponent::query()->where('key', 'pameran')->first());
         // Hanya bobot milik periode ini yang ikut terhapus; bobot data master bawaan / periode lain dengan kunci sama tetap ada.
         $periodIndicators = DB::table('indicators')->where('period_id', $clo1->period_id)->pluck('id');
         $this->assertSame(0, DB::table('indicator_component_weights')->where('component', 'pameran')->whereIn('indicator_id', $periodIndicators)->count());
@@ -1156,7 +1190,7 @@ class WorkflowTest extends TestCase
     public function test_admin_manages_rubrics_in_bulk(): void
     {
         $admin = $this->user('admin@gmail.com');
-        [$a, $b] = \App\Models\Indicator::query()->orderBy('code')->take(2)->get()->all();
+        [$a, $b] = Indicator::query()->orderBy('code')->take(2)->get()->all();
         $levels = collect(range(0, 5))->mapWithKeys(fn ($l) => ["level_{$l}" => "Deskripsi tingkat {$l}"])->all();
 
         $this->actingAs($admin)->get(route('admin.rubrics.index'))->assertOk()
@@ -1179,13 +1213,13 @@ class WorkflowTest extends TestCase
             $b->id => ['assessment_points' => 'Poin B'] + $levels,
         ]])->assertSessionHasNoErrors();
         $this->assertSame('Baru A', $a->rubric()->first()->level_5);
-        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('document_rubrics', 'example_level_5'));
+        $this->assertFalse(Schema::hasColumn('document_rubrics', 'example_level_5'));
         $this->assertSame('Poin B', $b->rubric()->first()->assessment_points);
         $this->assertSame([$a->code, $a->name], [$a->fresh()->code, $a->fresh()->name]);
 
         // Rubrik lisan: tabel, Tambah (semua wajib), Edit Pilihan (level unik), Hapus Pilihan
         $this->actingAs($admin)->get(route('admin.oral.index'))->assertOk()->assertSee('Tambah Level')->assertSee('Perilaku teramati pada verifikasi lisan')->assertSee('Menguasai penuh');
-        [$l5, $l4] = \App\Models\OralRubricLevel::query()->orderByDesc('level')->take(2)->get()->all();
+        [$l5, $l4] = OralRubricLevel::query()->orderByDesc('level')->take(2)->get()->all();
         $this->actingAs($admin)->put(route('admin.oral.update-many'), ['rows' => [
             $l5->id => ['level' => 4, 'factor' => 1, 'label' => 'A', 'behavior' => 'x'],
         ]])->assertSessionHasErrors("rows.{$l5->id}.level");
@@ -1215,8 +1249,8 @@ class WorkflowTest extends TestCase
         $session = [Period::WORKSPACE_KEY => Period::active()->id];
 
         // Rubrik bawaan (6 aspek, deskripsi nilai 1–5) dari rubrik peer review yang sudah ada
-        $this->assertSame(6, \App\Models\PeerAspect::query()->count());
-        $komunikasi = \App\Models\PeerAspect::query()->where('key', 'komunikasi')->sole();
+        $this->assertSame(6, PeerAspect::query()->count());
+        $komunikasi = PeerAspect::query()->where('key', 'komunikasi')->sole();
         $this->assertSame(config('peer_rubric.komunikasi.levels.5'), $komunikasi->level_5);
         $this->actingAs($admin)->withSession($session)->get(route('admin.peer-rubric.index'))->assertOk()
             ->assertSee('Rubrik Peer Review')->assertSee('Kemampuan Komunikasi dan Memfasilitasi Tim')->assertSee('Nilai 90')
@@ -1228,7 +1262,7 @@ class WorkflowTest extends TestCase
         $this->actingAs($admin)->withSession($session)->post(route('admin.peer-rubric.store'), ['level_3' => ''] + $fields)
             ->assertSessionHasErrors(['level_3' => 'Deskripsi nilai 65 wajib diisi.']);
         $this->actingAs($admin)->withSession($session)->post(route('admin.peer-rubric.store'), $fields)->assertSessionHasNoErrors();
-        $new = \App\Models\PeerAspect::query()->where('name', 'Kemampuan presentasi')->sole();
+        $new = PeerAspect::query()->where('name', 'Kemampuan presentasi')->sole();
         $this->assertSame('kemampuan_presentasi', $new->key);
         $this->assertSame(7, $new->sort_order);
 
@@ -1238,7 +1272,7 @@ class WorkflowTest extends TestCase
         $this->assertSame(['Presentasi tim', 'kemampuan_presentasi'], [$new->fresh()->name, $new->fresh()->key]);
 
         // Formulir peer review mahasiswa memakai rubrik terbaru (7 aspek: nama & definisi)
-        \App\Models\PeerAspect::syncConfig();
+        PeerAspect::syncConfig();
         $this->actingAs($student)->get(route('mahasiswa.peer.index'))->assertOk()
             ->assertSee('Presentasi tim')->assertSee('Menyampaikan hasil kerja tim di depan audiens.');
         $team = Team::query()->where('name', 'Tim Arunika')->first();
@@ -1252,7 +1286,7 @@ class WorkflowTest extends TestCase
         $this->assertModelMissing($new);
         $this->assertSame(0, PeerReview::query()->where('aspect', 'kemampuan_presentasi')->count());
         $this->assertSame(6, PeerReview::query()->where('reviewer_id', $student->id)->where('reviewee_id', $mate)->count());
-        \App\Models\PeerAspect::syncConfig();
+        PeerAspect::syncConfig();
         $this->assertCount(6, config('capstone.peer_aspects'));
     }
 
@@ -1373,7 +1407,7 @@ class WorkflowTest extends TestCase
         // Belum dikumpulkan → label Overdue muncul untuk milestone ini
         $document->update(['state' => 'trash']);
         $this->assertSame($before + 1, $overdue($this->actingAs($student)->get(route('mahasiswa.documents.index', ['rentang' => 'semua']))->getContent()));
-        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('documents', 'is_late'));
+        $this->assertFalse(Schema::hasColumn('documents', 'is_late'));
     }
 
     public function test_drive_sync_updates_same_file_and_records_failures(): void
@@ -1411,7 +1445,6 @@ class WorkflowTest extends TestCase
         $this->assertSame('berhasil', $document->versions()->first()->sync_status);
         $this->assertSame(['create', 'share'], array_column($fake->calls, 0));
 
-
         // Revisi memperbarui file yang sama (F37)
         $this->actingAs($student)->post(route('mahasiswa.documents.store', $milestone), ['file' => UploadedFile::fake()->create('b.pdf', 50, 'application/pdf'), 'idempotency_key' => (string) Str::uuid()]);
         $this->assertSame('update', end($fake->calls)[0]);
@@ -1444,7 +1477,7 @@ class WorkflowTest extends TestCase
         $this->assertDatabaseHas('drive_operations', ['document_id' => $document->id, 'status' => 'gagal']);
 
         // Mahasiswa tidak dapat menghapus pengumpulan; tombolnya kini "Unggah file ulang"
-        $this->assertFalse(\Illuminate\Support\Facades\Route::has('mahasiswa.documents.destroy'));
+        $this->assertFalse(Route::has('mahasiswa.documents.destroy'));
         $this->actingAs($student)->delete('/mahasiswa/dokumen/'.$document->id)->assertStatus(405);
         $fake->fail = false;
         $this->actingAs($student)->get(route('mahasiswa.documents.index'))->assertOk()
@@ -1466,7 +1499,7 @@ class WorkflowTest extends TestCase
         $this->actingAs($student)->post(route('mahasiswa.documents.store', $milestone), ['file' => UploadedFile::fake()->create('a.pdf', 50, 'application/pdf'), 'idempotency_key' => (string) Str::uuid()]);
         $shared = Document::query()->where('team_id', $team->id)->where('milestone_id', $milestone->id)->where('state', 'aktif')->sole();
         $this->assertSame('berhasil', $shared->versions()->first()->sync_status);
-        $this->assertTrue(\App\Models\DriveOperation::query()->where('document_id', $shared->id)->where('action', 'share')->where('status', 'gagal')->exists());
+        $this->assertTrue(DriveOperation::query()->where('document_id', $shared->id)->where('action', 'share')->where('status', 'gagal')->exists());
         $fake->failShare = false;
     }
 
@@ -1516,11 +1549,12 @@ class WorkflowTest extends TestCase
 
     public function test_reminders_sent_directly_via_fonnte_whatsapp(): void
     {
-        config(['capstone.automation.sender' => 'app', 'capstone.fonnte.token' => 'token-fonnte']);
-        \Illuminate\Support\Facades\Mail::fake();
+        config(['capstone.automation.sender' => 'app']);
+        $this->integrations(['fonnte_token' => 'token-fonnte']);
+        Mail::fake();
         $fonnteDown = false;
-        \Illuminate\Support\Facades\Http::fake(['api.fonnte.com/send' => function () use (&$fonnteDown) {
-            return \Illuminate\Support\Facades\Http::response($fonnteDown
+        Http::fake(['api.fonnte.com/send' => function () use (&$fonnteDown) {
+            return Http::response($fonnteDown
                 ? ['status' => false, 'reason' => 'invalid token']
                 : ['status' => true, 'detail' => 'success! message in queue']);
         }]);
@@ -1536,7 +1570,7 @@ class WorkflowTest extends TestCase
         $manual = ReminderDispatch::query()->where('lecturer_id', $dsn4->id)->where('trigger', 'manual')->get();
         $this->assertSame(['email', 'whatsapp'], $manual->pluck('channel')->unique()->sort()->values()->all());
         $this->assertSame(['terkirim'], $manual->pluck('status')->unique()->values()->all());
-        \Illuminate\Support\Facades\Http::assertSent(fn ($request) => $request->url() === 'https://api.fonnte.com/send'
+        Http::assertSent(fn ($request) => $request->url() === 'https://api.fonnte.com/send'
             && $request->header('Authorization') === ['token-fonnte'] && $request['target'] === '6281234567890'
             && str_contains($request['message'], 'Tim Bentala'));
 
@@ -1546,7 +1580,7 @@ class WorkflowTest extends TestCase
         $uji(['test_phone' => '081234567890'])->assertSessionHasErrors('test_message');
         $uji(['test_phone' => '081234567890', 'test_message' => 'Uji WA'])
             ->assertSessionHasNoErrors()->assertSessionHas('status', 'Pesan uji terkirim ke WhatsApp 6281234567890.');
-        \Illuminate\Support\Facades\Http::assertSent(fn ($request) => $request['target'] === '6281234567890' && $request['message'] === 'Uji WA');
+        Http::assertSent(fn ($request) => $request['target'] === '6281234567890' && $request['message'] === 'Uji WA');
         $uji(['test_email' => 'uji@gmail.com', 'test_message' => 'Uji email'])->assertSessionHas('status', 'Pesan uji terkirim ke email uji@gmail.com.');
         $uji(['test_phone' => '0812 3456 7890', 'test_email' => 'uji@gmail.com', 'test_message' => 'Uji keduanya'])
             ->assertSessionHas('status', 'Pesan uji terkirim ke WhatsApp 6281234567890 dan email uji@gmail.com.');
@@ -1556,20 +1590,21 @@ class WorkflowTest extends TestCase
         $uji(['test_phone' => 'bukan nomor', 'test_message' => 'Uji'])->assertSessionHasErrors('test_phone');
 
         // Tanpa token: kanal WhatsApp gagal dengan alasan jelas, email tetap terkirim
-        config(['capstone.fonnte.token' => null]);
+        $this->integrations(['fonnte_token' => null]);
         ReminderDispatch::query()->delete();
         $this->actingAs($admin)->post(route('admin.monitoring.remind'), ['lecturer_ids' => [$dsn4->id], 'channels' => ['whatsapp']]);
-        $this->assertSame('FONNTE_TOKEN belum diisi di .env.', ReminderDispatch::query()->where('channel', 'whatsapp')->value('last_error'));
+        $this->assertSame('Token Fonnte belum diisi di menu Konfigurasi.', ReminderDispatch::query()->where('channel', 'whatsapp')->value('last_error'));
         $this->artisan('capstone:send-reminders')->assertSuccessful();
     }
 
     public function test_admin_manages_automatic_reminders_with_custom_message(): void
     {
-        config(['capstone.automation.sender' => 'app', 'capstone.fonnte.token' => 'token-fonnte']);
-        \Illuminate\Support\Facades\Mail::fake();
-        \Illuminate\Support\Facades\Http::fake(['api.fonnte.com/send' => \Illuminate\Support\Facades\Http::response(['status' => true])]);
+        config(['capstone.automation.sender' => 'app']);
+        $this->integrations(['fonnte_token' => 'token-fonnte']);
+        Mail::fake();
+        Http::fake(['api.fonnte.com/send' => Http::response(['status' => true])]);
         $admin = User::query()->where('role', 'admin')->first();
-        \App\Models\ReminderRule::query()->delete();
+        ReminderRule::query()->delete();
 
         // Halaman Reminder Otomatis: kartu Pengiriman Reminder dengan Tambah, Kirim Manual Reminder, Uji Reminder
         $this->actingAs($admin)->get(route('admin.reminders.index'))->assertOk()
@@ -1586,7 +1621,7 @@ class WorkflowTest extends TestCase
         $this->actingAs($admin)->post(route('admin.reminders.store'), ['deadline' => 'penilaian:peer_review'] + $base)->assertSessionHasErrors('deadline');
         $this->actingAs($admin)->post(route('admin.reminders.store'), $base)->assertSessionHasNoErrors();
         $this->actingAs($admin)->post(route('admin.reminders.store'), $base)->assertSessionHasErrors('hours_before');
-        $rule = \App\Models\ReminderRule::query()->sole();
+        $rule = ReminderRule::query()->sole();
         $this->assertSame(['penilaian', 'proposal', 24, ['whatsapp'], true], [$rule->job_type, $rule->component, $rule->hours_before, $rule->channels, $rule->is_active]);
         $this->actingAs($admin)->get(route('admin.reminders.index'))->assertSee('24 jam sebelum deadline')->assertSee('Halo {nama_dosen}');
 
@@ -1607,7 +1642,7 @@ class WorkflowTest extends TestCase
         $this->assertTrue($sent->every(fn ($d) => $d->channel === 'whatsapp' && str_contains($d->job_ref, ':proposal:')));
         $first = $sent->first();
         $this->assertStringStartsWith("Halo {$first->lecturer->name}, mohon nilai proposal:\n• ", $first->payload['message']);
-        \Illuminate\Support\Facades\Http::assertSent(fn ($request) => str_starts_with($request['message'], 'Halo '));
+        Http::assertSent(fn ($request) => str_starts_with($request['message'], 'Halo '));
         // Sudah terkirim → tidak dikirim ulang pada pemeriksaan berikutnya
         $this->artisan('capstone:send-reminders')->assertSuccessful();
         $this->assertSame($sent->count(), ReminderDispatch::query()->where('trigger', 'otomatis')->count());
@@ -1644,7 +1679,7 @@ class WorkflowTest extends TestCase
         $this->actingAs($this->user('dosen3@gmail.com'))->get(route('qr.resolve', $token))->assertStatus(409);
 
         // QR dibuat ulang → yang lama tidak berlaku
-        app(\App\Services\QrService::class)->regenerate($team);
+        app(QrService::class)->regenerate($team);
         $this->actingAs($supervisor)->get(route('qr.resolve', $token))->assertStatus(410);
     }
 
@@ -1725,7 +1760,7 @@ class WorkflowTest extends TestCase
         $this->actingAs($admin)->post(route('admin.files.store'), $upload([]))->assertSessionHasErrors('visible_to');
         $this->actingAs($admin)->post(route('admin.files.store'), $upload(['admin']))->assertSessionHasErrors('visible_to.0');
         $this->actingAs($admin)->post(route('admin.files.store'), $upload(['dosen']))->assertSessionHasNoErrors();
-        $file = \App\Models\SupportFile::query()->where('title', 'Rubrik dosen')->firstOrFail();
+        $file = SupportFile::query()->where('title', 'Rubrik dosen')->firstOrFail();
         $this->assertSame(['dosen'], $file->visible_to);
 
         // Dosen melihat & mengunduh; mahasiswa tidak melihat di daftar dan ditolak bila membuka tautannya
@@ -1773,12 +1808,12 @@ class WorkflowTest extends TestCase
         $before = User::query()->count();
 
         // NIM terdaftar: cukup nim + peminatan; NIM baru tetap wajib nama & email
-        $csv = "nim,nama,email,no_wa,sks_lulus,mk_lulus,daerah_asal,peminatan
-"
+        $csv = 'nim,nama,email,no_wa,sks_lulus,mk_lulus,daerah_asal,peminatan
+'
             ."{$student->nim},,,,,,,Enterprise Data Management
 "
-            ."9999999999,,,,,,,Enterprise Data Management
-";
+            .'9999999999,,,,,,,Enterprise Data Management
+';
         $this->actingAs($admin)->post(route('admin.imports.preview', 'mahasiswa'), ['file' => UploadedFile::fake()->createWithContent('mhs.csv', $csv)]);
         $this->actingAs($admin)->get(route('admin.imports.show', 'mahasiswa'))->assertOk()
             ->assertSee('Kolom nama wajib diisi.')->assertSee('Kolom email wajib diisi.');
@@ -1795,15 +1830,16 @@ class WorkflowTest extends TestCase
 
     public function test_admin_connects_google_drive_with_oauth(): void
     {
-        config(['capstone.drive.auth' => 'oauth', 'capstone.drive.oauth.client_id' => 'cid', 'capstone.drive.oauth.client_secret' => 'secret']);
+        config(['capstone.drive.auth' => 'oauth']);
+        $this->integrations(['drive_client_id' => 'cid', 'drive_client_secret' => 'secret']);
         Storage::fake('local');
         Cache::flush();
         $admin = User::query()->where('role', 'admin')->first();
         $idToken = 'x.'.rtrim(strtr(base64_encode(json_encode(['email' => 'pribadi@gmail.com'])), '+/', '-_'), '=').'.y';
-        \Illuminate\Support\Facades\Http::fake([
-            'oauth2.googleapis.com/token' => \Illuminate\Support\Facades\Http::response(['access_token' => 'akses-1', 'refresh_token' => 'refresh-1',
+        Http::fake([
+            'oauth2.googleapis.com/token' => Http::response(['access_token' => 'akses-1', 'refresh_token' => 'refresh-1',
                 'expires_in' => 3599, 'scope' => 'openid email https://www.googleapis.com/auth/drive', 'id_token' => $idToken]),
-            'oauth2.googleapis.com/revoke' => \Illuminate\Support\Facades\Http::response([]),
+            'oauth2.googleapis.com/revoke' => Http::response([]),
         ]);
 
         // Belum terhubung → tombol Hubungkan; mengarah ke halaman persetujuan Google dengan state
@@ -1819,7 +1855,7 @@ class WorkflowTest extends TestCase
         $this->actingAs($admin)->withSession(['gdrive_oauth_state' => 'abc'])->get(route('admin.drive.callback', ['state' => 'abc', 'code' => 'k']))
             ->assertRedirect(route('admin.documents.index'))->assertSessionHasNoErrors();
         $this->assertStringNotContainsString('refresh-1', Storage::disk('local')->get('google-drive-oauth-'.Period::active()->id.'.json'));
-        $oauth = app(\App\Services\Drive\DriveOAuth::class);
+        $oauth = app(DriveOAuth::class);
         $this->assertSame('pribadi@gmail.com', $oauth->status()['email']);
         $this->assertSame('akses-1', $oauth->accessToken());
         $this->actingAs($admin)->get(route('admin.documents.index'))->assertSee('pribadi@gmail.com')->assertSee('Hubungkan ulang');
@@ -1929,11 +1965,11 @@ class FakeDrive implements DriveGateway
         $this->calls[] = ['share', $email];
     }
 
-    public function download(string $fileId): \Psr\Http\Message\StreamInterface
+    public function download(string $fileId): StreamInterface
     {
         $this->guard();
         $this->calls[] = ['download', $fileId];
 
-        return \GuzzleHttp\Psr7\Utils::streamFor("isi-drive-{$fileId}");
+        return Utils::streamFor("isi-drive-{$fileId}");
     }
 }

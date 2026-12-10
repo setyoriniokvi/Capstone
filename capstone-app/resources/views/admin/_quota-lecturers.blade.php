@@ -28,7 +28,7 @@
         <div class="border-t border-rule"><x-empty title="Belum ada dosen aktif" icon="academic-cap" /></div>
     @else
         <div class="relative border-t border-rule">
-            <x-scroll-pager>
+            <x-scroll-pager freeze="2">
             {{-- x-ref "rows" (bukan "scroller") agar tidak menimpa penggulir samping milik x-scroll-pager --}}
             <div x-ref="rows" class="min-w-[62rem] overflow-y-auto" @scroll="track">
                 <table class="data-table w-full {{ $cells }} [&_tbody_tr:hover_td]:bg-transparent">

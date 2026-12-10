@@ -5,16 +5,16 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Period;
 use App\Models\ReminderDispatch;
-use App\Support\Sorting;
 use App\Models\ReminderRule;
 use App\Models\User;
 use App\Services\Reminders\FonnteClient;
 use App\Services\Reminders\ReminderSender;
 use App\Services\ReminderService;
+use App\Support\PeriodContext;
+use App\Support\Sorting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
-use App\Support\PeriodContext;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Throwable;
@@ -57,7 +57,7 @@ class ReminderController extends Controller
             });
         Sorting::apply($query, $request, [
             'waktu' => 'created_at',
-            'nama' => fn ($q, $dir) => $q->orderBy(\App\Models\User::query()->select('name')->whereColumn('users.id', 'reminder_dispatches.lecturer_id')->limit(1), $dir),
+            'nama' => fn ($q, $dir) => $q->orderBy(User::query()->select('name')->whereColumn('users.id', 'reminder_dispatches.lecturer_id')->limit(1), $dir),
             'kategori' => 'status',
         ], 'waktu', 'desc');
 

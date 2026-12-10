@@ -101,6 +101,23 @@ Alpine.data('decision', () => ({
 }));
 
 // Tombol mata pada field password
+// Koneksi Google Drive: tampilkan isian sesuai mode yang dipilih (OAuth → Client ID/Secret; service account → file JSON).
+Alpine.data('driveMode', () => ({
+    mode: 'oauth',
+    init() {
+        this.sync();
+    },
+    sync() {
+        this.mode = this.$refs.mode.value;
+    },
+    get isOauth() {
+        return this.mode === 'oauth';
+    },
+    get isServiceAccount() {
+        return this.mode === 'service_account';
+    },
+}));
+
 Alpine.data('passwordToggle', () => ({
     visible: false,
     toggle() {
@@ -229,12 +246,102 @@ Alpine.data('peerSlider', () => ({
 
 // Tabel lebar yang digeser ke samping: tombol < / > langsung ke ujung kiri / kanan (x-ref="scroller").
 // Tombol hanya tampil bila masih ada sisi yang bisa dituju.
+// Bekukan kolom (x-scroll-pager freeze="N"): sel yang seluruhnya berada di N kolom pertama dibuat sticky di kiri.
+// Kolom dipetakan memakai colspan / rowspan, posisi kiri diukur dari tata letak tabel saat tidak dibekukan.
+const FREEZE_WIDE = window.matchMedia('(min-width: 640px)');
+// Latar sel beku harus pekat agar isi kolom yang digeser tidak tembus: pakai latar sel / baris / bagian tabel pertama
+// yang pekat (latar transparan sebagian dilewati), bawaan warna surface.
+function colorAlpha(color) {
+    const m = color.match(/\/\s*([\d.]+)(%?)\s*\)$/) || color.match(/^rgba\([^)]*,\s*([\d.]+)(%?)\s*\)$/);
+    if (!m) return color === 'transparent' ? 0 : 1;
+    return Number(m[1]) / (m[2] ? 100 : 1);
+}
+function opaqueBackground(cell, stop) {
+    for (let el = cell; el && el !== stop; el = el.parentElement) {
+        const color = getComputedStyle(el).backgroundColor;
+        if (color && colorAlpha(color) >= 1) return color;
+    }
+    return 'var(--color-surface)';
+}
+function frozenCells(table, count) {
+    const cells = [];
+    [table.tHead, ...table.tBodies, table.tFoot].filter(Boolean).forEach((section) => {
+        const taken = [];
+        [...section.rows].forEach((row, r) => {
+            let col = 0;
+            [...row.cells].forEach((cell) => {
+                while (taken[r]?.[col]) col += 1;
+                const span = Math.max(1, cell.colSpan || 1);
+                const rows = Math.max(1, cell.rowSpan || 1);
+                for (let rr = r; rr < r + rows; rr += 1) {
+                    taken[rr] ??= [];
+                    for (let cc = col; cc < col + span; cc += 1) taken[rr][cc] = true;
+                }
+                if (col + span <= count) cells.push({ cell, edge: col + span === count });
+                col += span;
+            });
+        });
+    });
+    return cells;
+}
+const FREEZE_PREFIX = 'capstone.bekukan:';
 Alpine.data('scrollPager', () => ({
     canLeft: false,
     canRight: false,
+    freeze: 0,
+    frozen: true,
+    freezeKey: '',
     init() {
         this.update();
-        new ResizeObserver(() => this.update()).observe(this.$refs.scroller);
+        this.freeze = Number(this.$el.dataset.freeze) || 0;
+        if (this.freeze) {
+            const index = [...document.querySelectorAll('[data-freeze]')].indexOf(this.$el);
+            this.freezeKey = `${FREEZE_PREFIX}${location.pathname}:${index}`;
+            try {
+                this.frozen = localStorage.getItem(this.freezeKey) !== '0';
+            } catch {
+                this.frozen = true;
+            }
+            this.$nextTick(() => this.applyFreeze());
+            FREEZE_WIDE.addEventListener('change', () => this.applyFreeze());
+        }
+        const observer = new ResizeObserver(() => {
+            this.update();
+            if (this.freeze) this.applyFreeze();
+        });
+        observer.observe(this.$refs.scroller);
+        const table = this.$refs.scroller.querySelector('table');
+        if (this.freeze && table) observer.observe(table);
+    },
+    toggleFreeze(event) {
+        this.frozen = event.target.checked;
+        try {
+            localStorage.setItem(this.freezeKey, this.frozen ? '1' : '0');
+        } catch {
+            // penyimpanan tidak tersedia: pilihan berlaku sampai halaman dimuat ulang
+        }
+        this.applyFreeze();
+    },
+    applyFreeze() {
+        const table = this.$refs.scroller.querySelector('table');
+        if (!table) return;
+        table.querySelectorAll('.freeze-cell').forEach((cell) => {
+            cell.classList.remove('freeze-cell', 'freeze-edge');
+            cell.style.removeProperty('left');
+            cell.style.removeProperty('--freeze-bg');
+        });
+        const on = this.frozen && FREEZE_WIDE.matches;
+        // border-separate saat dibekukan: garis tiap sel ikut membeku (border-collapse = garis milik tabel, isi tembus)
+        table.classList.toggle('freeze-table', on);
+        if (!on) return;
+        // Ukur dulu semua (tanpa sticky), baru terapkan — agar tidak memicu tata letak berulang
+        const cells = frozenCells(table, this.freeze).map(({ cell, edge }) => ({ cell, edge, left: cell.offsetLeft, bg: opaqueBackground(cell, table.parentElement) }));
+        cells.forEach(({ cell, edge, left, bg }) => {
+            cell.classList.add('freeze-cell');
+            cell.classList.toggle('freeze-edge', edge);
+            cell.style.left = `${left}px`;
+            cell.style.setProperty('--freeze-bg', bg);
+        });
     },
     update() {
         const el = this.$refs.scroller;
@@ -931,7 +1038,7 @@ Alpine.data('periodDraft', () => ({
     newMilestone() {
         if (this.noRange) return;
         this.editing = null;
-        this.fill({ category: 'dokumen', allowed_types: [] });
+        this.fill({ category: 'dokumen', allowed_types: [], max_size_mb: 10 });
         this.open();
     },
     fill(m) {
@@ -948,6 +1055,7 @@ Alpine.data('periodDraft', () => ({
         category.value = m.category || 'dokumen';
         category.dispatchEvent(new Event('change', { bubbles: true }));
         if (m.document_type) set('document_type', m.document_type);
+        set('max_size_mb', m.max_size_mb ?? 10);
         if (m.kind && m.kind !== 'dokumen') set('kind', m.kind);
         form.querySelectorAll('input[name="allowed_types[]"]').forEach((box) => {
             box.checked = (m.allowed_types ?? []).includes(box.value);
@@ -974,6 +1082,7 @@ Alpine.data('periodDraft', () => ({
             kind: category === 'dokumen' ? 'dokumen' : value('kind'),
             document_type: category === 'dokumen' ? value('document_type') : null,
             allowed_types: category === 'dokumen' ? types : [],
+            max_size_mb: category === 'dokumen' ? Number(value('max_size_mb')) || 10 : null,
             starts_at: value('starts_at'),
             due_at: value('due_at'),
             description: value('description'),
@@ -1009,7 +1118,7 @@ Alpine.data('periodDraft', () => ({
     describe(m) {
         const category = this.labels.categories?.[m.category] ?? m.category;
         const detail = m.category === 'dokumen'
-            ? `${this.labels.documents?.[m.document_type] ?? m.document_type} (${(m.allowed_types ?? []).map((t) => this.labels.files?.[t] ?? t).join(', ')})`
+            ? `${this.labels.documents?.[m.document_type] ?? m.document_type} (${(m.allowed_types ?? []).map((t) => this.labels.files?.[t] ?? t).join(', ')} · maks. ${m.max_size_mb ?? 10} MB)`
             : (this.labels.kinds?.[m.kind] ?? m.kind);
         const start = new Date(m.starts_at);
         const due = new Date(m.due_at);
@@ -1294,6 +1403,7 @@ Alpine.data('disclosure', () => ({
 // data-max tiap indikator. Baris yang tidak dicentang dinilai sendiri. Skenario 1 (data-mode="sequential"): CLO berikutnya
 // terkunci sampai CLO sebelumnya lengkap. Submit Final aktif bila semua indikator terisi (indikator lisan dengan
 // interval > 0 wajib lisan). data-locked = sebelum jendela penilaian dibuka / admin (lihat saja).
+const HINT_KEY = 'capstone.penilaian.info-centang';
 Alpine.data('scoreSheet', () => ({
     missing: 0,
     locked: false,
@@ -1306,6 +1416,10 @@ Alpine.data('scoreSheet', () => ({
     dirty: false,
     timer: null,
     inFlight: false,
+    // Pop-up info saat dosen pertama kali mencentang >= 2 baris (sekali per halaman; "Jangan tampilkan lagi" diingat
+    // per browser di localStorage)
+    hintOpen: false,
+    hintShown: false,
     init() {
         this.locked = this.$el.dataset.locked === 'true';
         this.autosave = this.$el.dataset.autosave === 'true';
@@ -1425,8 +1539,33 @@ Alpine.data('scoreSheet', () => ({
                 .forEach((box) => { box.checked = target.checked; });
         }
         this.sync();
+        if (target.checked && target.matches('[data-select-row], [data-select-group], [data-select-all]')) this.maybeHint();
         // Perubahan interval / pemahaman lisan, atau centang yang membuat baris mengikuti nilai baris lain → simpan otomatis
         if (target.matches('[data-interval], [data-oral], [data-select-row], [data-select-group], [data-select-all]')) this.schedule();
+    },
+    maybeHint() {
+        if (this.hintShown || this.locked) return;
+        try {
+            if (localStorage.getItem(HINT_KEY) === '1') return;
+        } catch {
+            // penyimpanan tidak tersedia: tetap tampilkan sekali per halaman
+        }
+        const kinds = [...new Set(this.boxes().map((box) => box.dataset.kind || 'both'))];
+        const many = kinds.some((kind) => this.boxes(`[data-select-row][data-kind="${kind}"]`).filter((box) => box.checked && !box.disabled).length >= 2);
+        if (!many) return;
+        this.hintShown = true;
+        this.hintOpen = true;
+        this.$nextTick(() => this.$refs.hintOk?.focus());
+    },
+    closeHint() {
+        if (this.$refs.hintMute?.checked) {
+            try {
+                localStorage.setItem(HINT_KEY, '1');
+            } catch {
+                // penyimpanan tidak tersedia
+            }
+        }
+        this.hintOpen = false;
     },
     mirror(selects, value, clamp) {
         selects.forEach((select) => {
@@ -2236,11 +2375,38 @@ document.addEventListener('submit', (event) => {
  * Handler submit ini didaftarkan setelah handler konfirmasi, jadi form yang ditahan dialog tidak memicunya.
  */
 const pageLoader = document.getElementById('page-loader');
+const pageLoaderText = pageLoader?.querySelector('[data-page-loader-text]');
 let pageLoaderTimer;
 
-function showPageLoader() {
+// Form yang sebenarnya hanya berpindah halaman (masuk / keluar akun, ganti / buka / keluar dashboard periode): animasi saja, tanpa teks.
+const NAVIGATION_FORM = /\/(login|logout|periode-saya\/\d+|periode\/\d+\/masuk|periode-keluar)$/;
+
+/** Teks di bawah animasi loading menurut jenis form yang dikirim; '' = pindah halaman biasa (tanpa teks). */
+function loaderTextFor(form) {
+    if (form.dataset.loaderText) {
+        return form.dataset.loaderText;
+    }
+    const method = (form.querySelector('input[name="_method"]')?.value || form.getAttribute('method') || 'GET').toUpperCase();
+    const path = new URL(form.action || window.location.href, window.location.href).pathname;
+    if (method === 'GET' || NAVIGATION_FORM.test(path)) {
+        return '';
+    }
+    if (method === 'DELETE') {
+        return 'Sedang menghapus…';
+    }
+    if (/\/impor\//.test(path)) {
+        return 'Sedang mengimpor…';
+    }
+    return 'Sedang menyimpan…';
+}
+
+function showPageLoader(text = '') {
     if (!pageLoader) {
         return;
+    }
+    if (pageLoaderText) {
+        pageLoaderText.textContent = text;
+        pageLoaderText.hidden = !text;
     }
     clearTimeout(pageLoaderTimer);
     pageLoaderTimer = setTimeout(() => {
@@ -2285,7 +2451,7 @@ document.addEventListener('submit', (event) => {
     if (event.defaultPrevented || 'noLoader' in form.dataset || (form.target && form.target !== '_self')) {
         return;
     }
-    showPageLoader();
+    showPageLoader(loaderTextFor(form));
 });
 
 // Kembali lewat tombol Back (bfcache): halaman dipulihkan apa adanya, jadi loader harus disembunyikan.

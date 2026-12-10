@@ -38,7 +38,7 @@ class RawScoreController extends Controller
 
         // Peer review: nilai dari tiap teman (rata-rata aspek per penilai); banyak kolom = teman terbanyak dalam satu tim
         $peers = $this->peerScores($teams);
-        $data = ['view' => $view, 'columns' => $columns,
+        $data = ['view' => $view, 'views' => self::VIEWS, 'columns' => $columns,
             'peerSlots' => max(1, (int) $teams->max(fn (Team $t) => $t->activeUsers->count() - 1))];
 
         if ($view === 'clo') {

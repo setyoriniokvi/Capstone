@@ -2,6 +2,7 @@
 
 namespace App\Services\Drive;
 
+use App\Models\PeriodIntegration;
 use App\Support\PeriodContext;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -39,10 +40,10 @@ class DriveOAuth
         return 'gdrive.oauth.access_token.'.(PeriodContext::id() ?? 'umum');
     }
 
-    /** Client ID & secret OAuth sudah diisi di .env. */
+    /** Client ID & secret OAuth sudah diisi (kartu Koneksi Google Drive, per periode). */
     public function configured(): bool
     {
-        return filled(config('capstone.drive.oauth.client_id')) && filled(config('capstone.drive.oauth.client_secret'));
+        return filled(PeriodIntegration::driveClientId()) && filled(PeriodIntegration::driveClientSecret());
     }
 
     public function redirectUri(): string
@@ -54,7 +55,7 @@ class DriveOAuth
     public function authorizationUrl(string $state): string
     {
         return self::AUTH_URL.'?'.http_build_query([
-            'client_id' => config('capstone.drive.oauth.client_id'),
+            'client_id' => PeriodIntegration::driveClientId(),
             'redirect_uri' => $this->redirectUri(),
             'response_type' => 'code',
             'scope' => implode(' ', self::SCOPES),
@@ -70,8 +71,8 @@ class DriveOAuth
     {
         $json = Http::asForm()->post(self::TOKEN_URL, [
             'code' => $code,
-            'client_id' => config('capstone.drive.oauth.client_id'),
-            'client_secret' => config('capstone.drive.oauth.client_secret'),
+            'client_id' => PeriodIntegration::driveClientId(),
+            'client_secret' => PeriodIntegration::driveClientSecret(),
             'redirect_uri' => $this->redirectUri(),
             'grant_type' => 'authorization_code',
         ])->throw()->json();
@@ -108,8 +109,8 @@ class DriveOAuth
         $refresh = $this->read()['refresh_token'] ?? throw new RuntimeException('Akun Google Drive belum dihubungkan. Hubungkan di menu Sinkronisasi Dokumen.');
         $response = Http::asForm()->post(self::TOKEN_URL, [
             'refresh_token' => $refresh,
-            'client_id' => config('capstone.drive.oauth.client_id'),
-            'client_secret' => config('capstone.drive.oauth.client_secret'),
+            'client_id' => PeriodIntegration::driveClientId(),
+            'client_secret' => PeriodIntegration::driveClientSecret(),
             'grant_type' => 'refresh_token',
         ]);
         if ($response->json('error') === 'invalid_grant') {

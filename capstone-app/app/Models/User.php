@@ -10,6 +10,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 
 class User extends Authenticatable
 {
@@ -55,6 +60,12 @@ class User extends Authenticatable
         return blank($this->password);
     }
 
+    /** Akun dosen masih memakai password default hasil impor (perlu diganti). */
+    public function usesDefaultPassword(): bool
+    {
+        return filled($this->password) && Hash::check((string) config('capstone.lecturer_default_password'), $this->password);
+    }
+
     /** Admin fakultas (CRUD periode) atau admin prodi (Dashboard Periode miliknya). */
     public function isAdmin(): bool
     {
@@ -78,7 +89,7 @@ class User extends Authenticatable
     }
 
     /** Periode yang dapat dibuka admin ini sebagai Dashboard Periode. */
-    public function workspacePeriods(): \Illuminate\Support\Collection
+    public function workspacePeriods(): Collection
     {
         return $this->isFacultyAdmin()
             ? Period::query()->latest('starts_on')->orderByDesc('id')->get()
@@ -231,10 +242,10 @@ class User extends Authenticatable
     }
 
     /** Aturan validasi: id dosen yang terdaftar (default: dan aktif) di periode (default: periode konteks). */
-    public static function lecturerRule(Period|int|null $period = null, bool $active = true): \Illuminate\Validation\Rules\Exists
+    public static function lecturerRule(Period|int|null $period = null, bool $active = true): Exists
     {
         $id = $period instanceof Period ? $period->id : ($period ?? PeriodContext::id());
-        $rule = \Illuminate\Validation\Rule::exists('period_users', 'user_id')->where('period_id', $id)
+        $rule = Rule::exists('period_users', 'user_id')->where('period_id', $id)
             ->where(fn ($q) => $q->whereIn('user_id', fn ($s) => $s->select('id')->from('users')->where('role', 'dosen')));
 
         return $active ? $rule->where('is_active', true) : $rule;
@@ -247,7 +258,7 @@ class User extends Authenticatable
             $q->select('users.*');
         }
 
-        return $q->addSelect(['period_active' => \Illuminate\Support\Facades\DB::table('period_users')->select('is_active')
+        return $q->addSelect(['period_active' => DB::table('period_users')->select('is_active')
             ->whereColumn('period_users.user_id', 'users.id')->where('period_users.period_id', PeriodContext::id())->limit(1)]);
     }
 

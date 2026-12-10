@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Period;
 use App\Models\Team;
 use App\Models\User;
 use Database\Seeders\DemoSeeder;
@@ -19,7 +20,7 @@ class PageSmokeTest extends TestCase
         $this->seed();
         $this->seed(DemoSeeder::class);
         // Admin bekerja di dalam Dashboard Periode (periode aktif demo)
-        $this->withSession([\App\Models\Period::WORKSPACE_KEY => \App\Models\Period::active()->id]);
+        $this->withSession([Period::WORKSPACE_KEY => Period::active()->id]);
         $this->withoutVite();
     }
 
@@ -66,9 +67,9 @@ class PageSmokeTest extends TestCase
             if ($email === 'mahasiswa@gmail.com') {
                 $this->actingAs($student)->get(route('mahasiswa.qr.download'))->assertOk()->assertHeader('Content-Type', 'image/png');
                 // QR baru menggantikan yang lama (token lama dicabut)
-                $old = $student->teamFor(\App\Models\Period::active())->activeQrToken()->token;
+                $old = $student->teamFor(Period::active())->activeQrToken()->token;
                 $this->actingAs($student)->post(route('mahasiswa.qr.regenerate'))->assertRedirect(route('mahasiswa.qr.show'));
-                $this->assertNotSame($old, $student->teamFor(\App\Models\Period::active())->activeQrToken()->token);
+                $this->assertNotSame($old, $student->teamFor(Period::active())->activeQrToken()->token);
                 $this->get(route('qr.resolve', $old))->assertStatus(410);
             }
         }
@@ -91,7 +92,7 @@ class PageSmokeTest extends TestCase
     public function test_admin_works_inside_a_chosen_period_workspace(): void
     {
         $admin = User::query()->where('role', 'admin')->first();
-        $period = \App\Models\Period::active();
+        $period = Period::active();
         $this->flushSession();
 
         // Tanpa periode terbuka → dashboard awal Kelola Periode
@@ -107,12 +108,12 @@ class PageSmokeTest extends TestCase
             'starts_on' => $period->starts_on->toDateString(), 'ends_on' => $period->ends_on->toDateString(),
             'min_approved_logbooks' => 6,
             'rule' => ['min_sks' => 100, 'min_members' => 2, 'max_members' => 3, 'require_distinct_region' => '1', 'require_distinct_specialization' => '0',
-                'courses' => "KP - Kerja Praktek
-MC1 - Micro-course Data", 'specializations' => "Enterprise Intelligence System Development
-Enterprise Resource Planning", 'classes' => "si-47-01
+                'courses' => 'KP - Kerja Praktek
+MC1 - Micro-course Data', 'specializations' => 'Enterprise Intelligence System Development
+Enterprise Resource Planning', 'classes' => 'si-47-01
 SI-47-02
 
-SI-47-01"]];
+SI-47-01', ]];
         $this->actingAs($admin)->put(route('admin.periods.update', $period), $identity)->assertSessionHasErrors('prodi_name');
         $this->actingAs($admin)->put(route('admin.periods.update', $period), $identity + ['prodi_name' => 'S1 Teknik Industri'])->assertSessionHasNoErrors();
         $this->assertSame('S1 Teknik Industri', $period->fresh()->prodi_name);
@@ -139,7 +140,7 @@ SI-47-01"]];
         // Di dalam periode, logo/beranda kembali ke dashboard periode — bukan Kelola Periode
         $this->actingAs($admin)->get('/')->assertRedirect(route('admin.dashboard'));
         // Membuka Kelola Periode berarti keluar dari periode: sidebar periode tidak ikut tampil
-        $this->actingAs($admin)->get(route('admin.periods.index'))->assertOk()->assertSessionMissing(\App\Models\Period::WORKSPACE_KEY)
+        $this->actingAs($admin)->get(route('admin.periods.index'))->assertOk()->assertSessionMissing(Period::WORKSPACE_KEY)
             ->assertDontSee('Approval Registrasi Tim');
         $this->actingAs($admin)->post(route('admin.workspace.enter', $period));
 

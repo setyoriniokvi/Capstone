@@ -148,9 +148,11 @@ class PeriodSetup
      * F35 — satu folder Google Drive Database per milestone dokumen. Boleh diisi tautan folder atau ID-nya; kosong =
      * dokumen milestone tersebut belum disinkronkan ke Drive.
      *
+     * Dipakai Pengaturan Periode dan menu Konfigurasi (data yang sama: milestones.drive_folder_id).
+     *
      * @param  array<int|string, ?string>  $input  id milestone => tautan / ID folder
      */
-    private function syncDriveFolders(Period $period, array $input): void
+    public function syncDriveFolders(Period $period, array $input): void
     {
         $milestones = $period->milestones()->where('kind', 'dokumen')->get();
         $errors = [];

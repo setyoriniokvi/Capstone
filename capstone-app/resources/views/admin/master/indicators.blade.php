@@ -4,7 +4,8 @@
      (peer review mutlak ada: tanpa kotak centang). Di atas kartu Indikator: Hapus Pilihan · Edit Pilihan · Tambah Indikator (modal).
      Edit Pilihan berisi isian indikator & bentuk penilaian terpilih, disimpan sekaligus (Alpine "rowSelection").
      Di atasnya kartu informasi "Cara nilai dihitung" (admin/master/_score-rules, hanya dibaca).
-     Di layar ≥ sm kolom centang · CLO · ID · Indikator dibekukan di kiri; tabel border-separate agar garisnya ikut membeku. --}}
+     Di layar ≥ sm kolom centang · CLO · ID · Indikator dibekukan di kiri (kotak "Bekukan kolom", x-scroll-pager freeze="4");
+     tabel border-separate agar garisnya ikut membeku. --}}
 @php
     $greenHead = 'bg-brand-tint [&>tr>th]:border-0 [&>tr>th]:py-3 [&>tr>th]:text-sm [&>tr>th]:font-semibold [&>tr>th]:text-brand-deep';
     $star = '<span class="text-bad-ink" aria-hidden="true"> *</span>';
@@ -15,8 +16,6 @@
     $editIds = $editing ? array_map('intval', array_keys(old('rows', []))) : [];
     $editCols = $editing ? array_keys(old('components', [])) : [];
     $isPeer = fn ($key) => \App\Models\AssessmentComponent::isPeerKey($key);
-    // Kolom beku (layar ≥ sm): posisi kiri = jumlah lebar kolom sebelumnya (sama dengan <colgroup>).
-    $freeze = ['sm:sticky sm:left-0', 'sm:sticky sm:left-[3rem]', 'sm:sticky sm:left-[7.5rem]', 'sm:sticky sm:left-[12rem] sm:border-r-2 sm:border-r-rule-strong'];
     $indicatorFields = function (string $prefix, string $uid, array $values) use ($clos, $schemes, $components, $star) {
         return compact('prefix', 'uid', 'values', 'clos', 'schemes', 'components', 'star');
     };
@@ -98,6 +97,9 @@
                 </x-modal>
             </div>
 
+            {{-- Impor indikator dari Excel / CSV (kode sama = diperbarui, kode baru = ditambah) --}}
+            @include('admin._import', ['type' => 'indikator', 'label' => 'indikator', 'button' => true, 'hint' => app(\App\Services\Import\MasterImportService::class)->hint('indikator')])
+
             {{-- Tambah Indikator --}}
             <div x-data="registrationForm" data-open="{{ $adding ? 'true' : 'false' }}">
                 <button type="button" class="btn btn-primary" @click="open" :aria-expanded="expanded" @disabled($clos->isEmpty()) @if ($clos->isEmpty()) title="Isi resume CLO terlebih dahulu" @endif>
@@ -133,7 +135,7 @@
         @if ($indicators->isEmpty())
             <div class="border-t border-rule"><x-empty title="Belum ada indikator" icon="list-bullet">Tambahkan lewat tombol Tambah Indikator.</x-empty></div>
         @else
-            <x-scroll-pager class="border-t border-rule">
+            <x-scroll-pager class="border-t border-rule" freeze="4">
                 <table style="min-width: {{ 51 + count($components) * 8 }}rem" class="data-table w-full table-fixed border-separate border-spacing-0 [&_td]:align-top [&_td]:text-sm [&_td+td]:border-l [&_td]:border-rule" @change="pick">
                     <colgroup>
                         <col class="w-[3rem]"><col class="w-[4.5rem]"><col class="w-[4.5rem]"><col class="w-[18rem]"><col class="w-[8rem]"><col class="w-[4rem]"><col class="w-[9rem]">
@@ -141,10 +143,10 @@
                     </colgroup>
                     <thead class="{{ $greenHead }}">
                         <tr>
-                            <th class="{{ $freeze[0] }} sm:z-[1] bg-brand-tint !px-0 !text-center"><input type="checkbox" class="checkbox" data-select-all aria-label="Pilih semua indikator"></th>
-                            <th class="{{ $freeze[1] }} sm:z-[1] bg-brand-tint">CLO</th>
-                            <th class="{{ $freeze[2] }} sm:z-[1] bg-brand-tint">ID</th>
-                            <th class="{{ $freeze[3] }} sm:z-[1] bg-brand-tint">Indikator</th>
+                            <th class="bg-brand-tint !px-0 !text-center"><input type="checkbox" class="checkbox" data-select-all aria-label="Pilih semua indikator"></th>
+                            <th class="bg-brand-tint">CLO</th>
+                            <th class="bg-brand-tint">ID</th>
+                            <th class="bg-brand-tint">Indikator</th>
                             <th>Bukti / Dokumen</th><th class="text-center">%</th><th>Skema Penilaian</th>
                             @foreach ($components as $key => $c)
                                 <th class="text-center align-top">
@@ -165,10 +167,10 @@
                     <tbody data-sort-list>
                         @foreach ($indicators as $ind)
                             <tr data-sort-item data-sort-clo="{{ $ind->clo?->code }} {{ $ind->code }}" data-sort-nama="{{ $ind->name }}" data-sort-terbaru="{{ $ind->created_at?->timestamp }}" data-sort-kategori="{{ $ind->scheme }}">
-                                <td class="{{ $freeze[0] }} sm:z-[1] bg-surface !px-0 text-center"><input type="checkbox" class="checkbox" value="{{ $ind->id }}" data-select-row @checked(in_array($ind->id, $editIds, true)) aria-label="Pilih indikator {{ $ind->code }}"></td>
-                                <td class="{{ $freeze[1] }} sm:z-[1] bg-surface code text-ink">{{ $ind->clo?->code }}</td>
-                                <td class="{{ $freeze[2] }} sm:z-[1] bg-surface code font-medium text-ink">{{ $ind->code }}</td>
-                                <td class="{{ $freeze[3] }} sm:z-[1] bg-surface text-ink">{{ $ind->name }}</td>
+                                <td class="bg-surface !px-0 text-center"><input type="checkbox" class="checkbox" value="{{ $ind->id }}" data-select-row @checked(in_array($ind->id, $editIds, true)) aria-label="Pilih indikator {{ $ind->code }}"></td>
+                                <td class="bg-surface code text-ink">{{ $ind->clo?->code }}</td>
+                                <td class="bg-surface code font-medium text-ink">{{ $ind->code }}</td>
+                                <td class="bg-surface text-ink">{{ $ind->name }}</td>
                                 <td class="{{ $ind->evidence ? 'text-ink' : 'text-muted' }}">{{ $ind->evidence ?: '—' }}@if ($ind->document_types)<span class="mt-4 flex flex-wrap gap-1.5">@foreach ($ind->documentTypeLabels() as $docLabel)<span class="rounded-md border border-rule bg-sunken px-1.5 py-0.5 text-caption font-medium text-muted">{{ $docLabel }}</span>@endforeach</span>@endif</td>
                                 <td class="text-center tabular font-medium text-ink">{{ $num($ind->weight) }}</td>
                                 <td class="text-ink">{{ $ind->schemeLabel() }}</td>
@@ -179,8 +181,8 @@
                     <tfoot>
                         {{-- Baris total di bawah: Σ bobot indikator per bentuk penilaian; merah bila ≠ bobot CLO --}}
                         <tr class="bg-sunken [&>td]:border-t-2 [&>td]:border-t-rule-strong [&>td]:py-2.5 [&>td]:font-semibold">
-                            <td class="{{ $freeze[0] }} sm:z-[1] bg-sunken !px-0 text-center"></td><td class="{{ $freeze[1] }} sm:z-[1] bg-sunken"></td><td class="{{ $freeze[2] }} sm:z-[1] bg-sunken"></td>
-                            <td class="{{ $freeze[3] }} sm:z-[1] bg-sunken text-right text-muted">Total</td>
+                            <td class="bg-sunken !px-0 text-center"></td><td class="bg-sunken"></td><td class="bg-sunken"></td>
+                            <td class="bg-sunken text-right text-muted">Total</td>
                             <td></td>
                             <td class="text-center tabular text-ink">{{ $num($indicators->sum('weight')) }}</td>
                             <td></td>

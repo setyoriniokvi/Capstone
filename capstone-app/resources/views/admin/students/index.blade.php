@@ -24,7 +24,7 @@
         @if ($students->isEmpty())
             <x-empty title="Belum ada data mahasiswa" icon="users">Tambahkan manual atau impor dari Excel/CSV.</x-empty>
         @else
-            <x-scroll-pager>
+            <x-scroll-pager freeze="2">
                 <table class="data-table">
                     <thead><tr><th>NIM</th><th>Nama</th><th>Kelas</th><th>SKS</th><th>Peminatan</th><th>Daerah asal</th><th>Tim</th><th></th></tr></thead>
                     <tbody>

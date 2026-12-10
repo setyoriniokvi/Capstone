@@ -6,12 +6,15 @@ use App\Models\Period;
 use App\Models\PrerequisiteCourse;
 use App\Models\Team;
 use App\Models\User;
+use App\Notifications\AccountActivation;
 use App\Notifications\TeamRegistrationDecision;
+use App\Support\Regions;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 /** F21 — registrasi akun ketua + tim dalam satu formulir; akun anggota aktif setelah tim diterima admin. */
@@ -89,7 +92,7 @@ class TeamRegistrationTest extends TestCase
         $this->post(route('register.store'), $this->form(['class_name' => '']))->assertSessionHasErrors(['leader.class_name' => 'Pilih kelas.']);
         $this->post(route('register.store'), $this->form([], ['class_name' => 'SI-99-01']))
             ->assertSessionHasErrors(['members.0.class_name' => 'Pilih kelas dari daftar.']);
-        \Illuminate\Support\Facades\Notification::fake();
+        Notification::fake();
         $this->post(route('register.store'), $this->form(['class_name' => 'SI-47-INT'], ['class_name' => 'SI-47-03']))->assertSessionHasNoErrors();
         $this->assertSame('SI-47-INT', User::query()->where('nim', '1030001')->value('class_name'));
         $this->assertSame('SI-47-03', User::query()->where('nim', '1030002')->value('class_name'));
@@ -98,10 +101,10 @@ class TeamRegistrationTest extends TestCase
     public function test_origin_region_is_a_searchable_list_of_regencies_and_cities(): void
     {
         // 514 kabupaten/kota (Kepmendagri 2025), urut abjad tanpa awalan Kabupaten/Kota, dikirim sekali per halaman
-        $regions = \App\Support\Regions::all();
+        $regions = Regions::all();
         $this->assertCount(514, $regions);
         $this->assertSame(['Kabupaten Aceh Barat', 'Aceh'], $regions[0]);
-        $this->assertContains('Kota Bandung', \App\Support\Regions::names());
+        $this->assertContains('Kota Bandung', Regions::names());
         $page = $this->get(route('register'))->assertOk()->assertSee('Cari kabupaten/kota atau provinsi');
         $this->assertSame(1, substr_count($page->getContent(), 'id="data-wilayah"'));
         $this->assertStringContainsString('["Kota Yogyakarta","Daerah Istimewa Yogyakarta"]', $page->getContent());
@@ -112,8 +115,8 @@ class TeamRegistrationTest extends TestCase
             ->assertSessionHasErrors(['members.0.origin_region' => 'Daerah asal minimal 3 karakter.']);
         $this->post(route('register.store'), $this->form([], ['origin_region' => 'Kabupaten Contoh Baru']))
             ->assertSessionDoesntHaveErrors('members.0.origin_region');
-        $this->assertFalse(\App\Support\Regions::isListed('Kabupaten Contoh Baru'));
-        $this->assertTrue(\App\Support\Regions::isListed('kota bandung'));
+        $this->assertFalse(Regions::isListed('Kabupaten Contoh Baru'));
+        $this->assertTrue(Regions::isListed('kota bandung'));
     }
 
     public function test_leader_registers_account_and_team_then_members_activate_after_approval(): void
@@ -171,7 +174,7 @@ class TeamRegistrationTest extends TestCase
         $this->travel(90)->days();
         $this->get($setupUrl.'x')->assertForbidden();
         $this->get($setupUrl)->assertOk()->assertSee($member->email);
-        $action = \Illuminate\Support\Facades\URL::signedRoute('password.setup.store', ['user' => $member->id]);
+        $action = URL::signedRoute('password.setup.store', ['user' => $member->id]);
         $this->post($action, ['password' => 'anggota123', 'password_confirmation' => 'anggota123'])->assertRedirect(route('login'));
         $this->get($setupUrl)->assertRedirect(route('login'));
 
@@ -184,8 +187,8 @@ class TeamRegistrationTest extends TestCase
         Notification::fake();
         $this->post(route('register.store'), $this->form())->assertSessionHasNoErrors();
         $member = User::query()->where('nim', '1030002')->sole();
-        $url = \App\Notifications\AccountActivation::passwordSetupUrl($member);
-        $action = \Illuminate\Support\Facades\URL::signedRoute('password.setup.store', ['user' => $member->id]);
+        $url = AccountActivation::passwordSetupUrl($member);
+        $action = URL::signedRoute('password.setup.store', ['user' => $member->id]);
 
         // Tidak dialihkan ke Kelola Periode: halaman atur password tampil dengan identitas anggota
         $this->asAdmin()->get($url)->assertOk()

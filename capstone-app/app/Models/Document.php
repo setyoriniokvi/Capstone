@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Document extends Model
 {
+    /** Status tinjauan dosen atas dokumen yang dikumpulkan. */
+    public const REVIEW_STATUSES = ['dikumpulkan' => 'Dikumpulkan', 'ditinjau' => 'Ditinjau', 'revisi' => 'Revisi', 'disetujui' => 'Disetujui'];
+
     protected $fillable = [
         'team_id', 'milestone_id', 'owner_id', 'owner_email', 'document_type', 'current_revision', 'current_version_id',
         'drive_file_id', 'drive_folder_id', 'review_status', 'feedback', 'feedback_by', 'feedback_at', 'state',
@@ -64,5 +67,26 @@ class Document extends Model
     public function typeLabel(): string
     {
         return config("capstone.document_types.{$this->document_type}", $this->document_type);
+    }
+
+    /** Nama dokumen untuk pesan & konfirmasi, mis. "Proposal Tim Arunika". */
+    public function displayName(): string
+    {
+        return ($this->milestone?->name ?? $this->typeLabel()).' '.$this->team?->name;
+    }
+
+    /**
+     * F36 — hak unduh dokumen: admin fakultas semua, admin prodi periode miliknya, mahasiswa hanya dokumen timnya
+     * sendiri, dosen hanya tim yang ditanganinya.
+     */
+    public function isAccessibleBy(User $user): bool
+    {
+        return match ($user->role) {
+            'admin' => true,
+            'admin_prodi' => $user->canOpenPeriod($this->team->period_id),
+            'mahasiswa' => $this->team->hasMember($user),
+            'dosen' => $this->team->lecturers()->where('lecturer_id', $user->id)->exists(),
+            default => false,
+        };
     }
 }

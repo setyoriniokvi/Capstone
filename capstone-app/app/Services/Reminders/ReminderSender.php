@@ -4,6 +4,7 @@ namespace App\Services\Reminders;
 
 use App\Models\ReminderDispatch;
 use App\Services\ReminderService;
+use App\Support\PeriodContext;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Throwable;
@@ -35,7 +36,8 @@ class ReminderSender
 
             try {
                 if ($item['channel'] === 'whatsapp') {
-                    $this->fonnte->send($item['recipient'], $item['message']);
+                    // Token Fonnte milik periode reminder (menu Konfigurasi)
+                    PeriodContext::using($dispatch->period_id, fn () => $this->fonnte->send($item['recipient'], $item['message']));
                 } else {
                     Mail::raw($item['message'], fn ($mail) => $mail->to($item['recipient'])->subject($item['subject']));
                 }

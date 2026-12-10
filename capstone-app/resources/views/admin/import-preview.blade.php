@@ -1,7 +1,7 @@
 @php
     $rows = $data['rows'];
     $valid = collect($rows)->where('errors', [])->count();
-    $columns = \App\Services\Import\ImportService::TEMPLATES[$type];
+    // $columns dari ImportTemplates::columns (impor CLO / indikator: kolom bobot mengikuti bentuk penilaian periode)
 @endphp
 <x-layouts.app :title="'Pratinjau impor '.$label">
     <x-page-head :title="'Pratinjau impor '.strtolower($label)" :lede="$data['file'].' · '.count($rows).' baris. Baris bermasalah tidak akan disimpan.'">

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Assessment;
 use App\Models\Period;
 use App\Models\Team;
+use App\Models\TopicApplication;
 use App\Models\User;
 use App\Services\ScoreCalculator;
 use Database\Seeders\DemoSeeder;
@@ -31,7 +32,7 @@ class ProcessLogsAndRawScoresTest extends TestCase
 
     public function test_student_tab_has_a_card_per_process(): void
     {
-        $response = $this->asAdmin()->get(route('admin.master-data.index'))->assertOk()
+        $response = $this->asAdmin()->get(route('admin.logs.index'))->assertOk()
             ->assertSee('Log Registrasi Tim')->assertSee('Log Pengajuan Topik Mahasiswa')->assertSee('Log Bimbingan')
             ->assertSee('Log Submission Mahasiswa')->assertSee('Log Peer Review')->assertDontSee('Log Perubahan Data Mahasiswa')
             ->assertSee('name="topik_q"', false)->assertSee('name="topik_jenis"', false)->assertSee('name="bimbingan_per"', false)
@@ -46,16 +47,16 @@ class ProcessLogsAndRawScoresTest extends TestCase
 
         // Log Pengajuan Topik Dosen oleh Mahasiswa: hanya keputusan dosen (diterima / ditolak), filter keputusan sendiri
         $response->assertSee('Log Pengajuan Topik Dosen oleh Mahasiswa')->assertSee('name="lamaran_topik_status"', false);
-        $decided = \App\Models\TopicApplication::query()->whereIn('status', ['diterima', 'ditolak'])
+        $decided = TopicApplication::query()->whereIn('status', ['diterima', 'ditolak'])
             ->whereHas('team', fn ($t) => $t->where('period_id', Period::active()->id))->count();
         $this->assertSame($decided, $response->viewData('lecturerTopicApplicationLog')->total());
-        $accepted = $this->asAdmin()->get(route('admin.master-data.index', ['lamaran_topik_status' => 'diterima']))->viewData('lecturerTopicApplicationLog');
+        $accepted = $this->asAdmin()->get(route('admin.logs.index', ['lamaran_topik_status' => 'diterima']))->viewData('lecturerTopicApplicationLog');
         $this->assertSame(['diterima'], collect($accepted->items())->pluck('status')->unique()->values()->all() ?: ['diterima']);
     }
 
     public function test_each_card_filters_and_pages_on_its_own(): void
     {
-        $response = $this->asAdmin()->get(route('admin.master-data.index', ['topik_jenis' => 'dosen', 'bimbingan_per' => 10, 'bimbingan_status' => 'disetujui', 'bimbingan_q' => 'Tim Arunika']));
+        $response = $this->asAdmin()->get(route('admin.logs.index', ['topik_jenis' => 'dosen', 'bimbingan_per' => 10, 'bimbingan_status' => 'disetujui', 'bimbingan_q' => 'Tim Arunika']));
         $this->assertSame(['dosen'], collect($response->viewData('topicLog')->items())->pluck('type')->unique()->values()->all());
         $logbooks = $response->viewData('logbookLog');
         $this->assertSame(10, $logbooks->perPage());
@@ -66,19 +67,19 @@ class ProcessLogsAndRawScoresTest extends TestCase
         $response->assertSee('name="topik_jenis" value="dosen"', false);
 
         // Urutan: Sesi ke naik
-        $sorted = $this->asAdmin()->get(route('admin.master-data.index', ['bimbingan_q' => 'Tim Arunika', 'bimbingan_urut' => 'sesi', 'bimbingan_arah' => 'asc']))->viewData('logbookLog');
+        $sorted = $this->asAdmin()->get(route('admin.logs.index', ['bimbingan_q' => 'Tim Arunika', 'bimbingan_urut' => 'sesi', 'bimbingan_arah' => 'asc']))->viewData('logbookLog');
         $this->assertSame(1, $sorted->items()[0]['session']);
     }
 
     public function test_lecturer_tab_cards(): void
     {
-        $response = $this->asAdmin()->get(route('admin.master-data.index', ['tab' => 'dosen']))->assertOk()
+        $response = $this->asAdmin()->get(route('admin.logs.index', ['tab' => 'dosen']))->assertOk()
             ->assertSee('Log Status Dosen')->assertSee('Log Pengajuan Topik Dosen')->assertSee('Log Penilaian')
             ->assertDontSee('Log Registrasi Tim');
         $this->assertGreaterThan(0, $response->viewData('assignmentLog')->total());
         $this->assertGreaterThan(0, $response->viewData('lecturerTopicLog')->total());
 
-        $assessments = $this->asAdmin()->get(route('admin.master-data.index', ['tab' => 'dosen', 'penilaian_bentuk' => 'proposal']))->viewData('assessmentLog');
+        $assessments = $this->asAdmin()->get(route('admin.logs.index', ['tab' => 'dosen', 'penilaian_bentuk' => 'proposal']))->viewData('assessmentLog');
         $this->assertSame(Assessment::query()->where('component', 'proposal')->count(), $assessments->total());
         $this->assertSame(['proposal'], collect($assessments->items())->pluck('component')->unique()->values()->all());
     }

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\LecturerProfile;
 use App\Models\Period;
+use App\Models\Team;
 use App\Models\TeamLecturer;
 use App\Models\User;
 use Database\Seeders\DemoSeeder;
@@ -78,7 +79,7 @@ class LecturerRoleMenuTest extends TestCase
     public function test_plotting_as_examiner_reveals_examiner_menu(): void
     {
         $lecturer = $this->lecturerWith('RWL', true, false);
-        $team = \App\Models\Team::query()->where('name', 'Tim Lintang')->first();
+        $team = Team::query()->where('name', 'Tim Lintang')->first();
         $admin = User::query()->where('role', 'admin')->first();
         $this->actingAs($admin)->withSession([Period::WORKSPACE_KEY => $this->period->id])
             ->post(route('admin.plotting.team', $team), ['role' => 'penguji', 'lecturer_id' => $lecturer->id])->assertSessionHasNoErrors();

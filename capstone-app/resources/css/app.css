@@ -452,6 +452,19 @@ body[data-sidebar='open'] .shell-mark {
     .data-table.no-freeze td {
         position: static;
     }
+    /* Bekukan kolom (x-scroll-pager freeze="N", Alpine scrollPager.applyFreeze): kolom identitas tetap diam saat digeser */
+    .freeze-table {
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+    .freeze-cell {
+        position: sticky;
+        z-index: 1;
+        background-color: var(--freeze-bg, var(--color-surface));
+    }
+    .freeze-edge {
+        box-shadow: inset -2px 0 0 var(--color-rule-strong);
+    }
     .scroll-x-visible .data-table > thead {
         position: sticky;
         top: 0;
@@ -508,6 +521,13 @@ body[data-sidebar='open'] .shell-mark {
     .page-loader__logo {
         transform-origin: 50% 100%;
         animation: page-loader-bounce 0.9s infinite;
+    }
+    .page-loader__text {
+        margin-top: 18px;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: var(--color-ink);
     }
     .page-loader__shadow {
         margin-top: 10px;

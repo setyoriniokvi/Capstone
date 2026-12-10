@@ -1,5 +1,9 @@
-{{-- Unggah impor Excel/CSV (F3, F4). button = true: tombol biasa (mis. di samping "Tambah dosen") alih-alih kartu lebar. --}}
-@php $button ??= false; @endphp
+{{-- Unggah impor Excel/CSV (F3, F4; juga CLO / indikator / rubrik dokumen). button = true: tombol biasa (mis. di samping
+     "Tambah dosen") alih-alih kartu lebar. --}}
+@php
+    $button ??= false;
+    $columns = \App\Services\Import\ImportTemplates::columns($type);
+@endphp
 <div x-data="disclosure" @class(['panel mb-6' => ! $button])>
     @if ($button)
         <button type="button" class="btn btn-secondary" @click="toggle" :aria-expanded="expanded"><x-heroicon-o-arrow-up-tray class="h-5 w-5" />Impor Excel / CSV</button>
@@ -11,7 +15,7 @@
     @endif
     <x-modal>
         <x-slot:heading>Impor {{ $label }} dari Excel / CSV</x-slot:heading>
-        <p class="text-sm text-muted">Kolom: <span class="code">{{ implode(' | ', \App\Services\Import\ImportService::TEMPLATES[$type]) }}</span>. {{ $hint ?? '' }}</p>
+        <p class="text-sm text-muted">Kolom: <span class="code">{{ implode(' | ', $columns) }}</span>. {{ $hint ?? '' }}</p>
         <form method="POST" action="{{ route('admin.imports.preview', $type) }}" enctype="multipart/form-data" class="mt-4 flex flex-wrap items-end gap-3">
             @csrf
             <div class="min-w-0 flex-1">

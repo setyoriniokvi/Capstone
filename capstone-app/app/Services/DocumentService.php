@@ -38,17 +38,18 @@ class DocumentService
      * Unggah baru atau revisi. Permintaan dengan idempotency key yang sama
      * mengembalikan versi yang sudah ada (F41 — cegah duplikat akibat kirim ulang).
      */
-    public function upload(Team $team, Milestone $milestone, User $owner, UploadedFile $file, string $idempotencyKey): DocumentVersion
+    public function upload(Team $team, Milestone $milestone, User $owner, UploadedFile $file, string $idempotencyKey, bool $ignoreSchedule = false): DocumentVersion
     {
         if ($existing = DocumentVersion::query()->where('idempotency_key', $idempotencyKey)->first()) {
             return $existing;
         }
 
-        if (! $milestone->hasStarted()) {
+        // $ignoreSchedule: admin mengunggah atas nama tim dari menu Master Data (tidak dibatasi jadwal milestone)
+        if (! $ignoreSchedule && ! $milestone->hasStarted()) {
             throw ValidationException::withMessages(['file' => 'Pengumpulan milestone ini belum dibuka.']);
         }
         // Setelah deadline pengumpulan ditutup (Overdue): unggah maupun unggah ulang ditolak.
-        if ($milestone->isPast()) {
+        if (! $ignoreSchedule && $milestone->isPast()) {
             throw ValidationException::withMessages(['file' => 'Deadline '.$milestone->name.' sudah lewat (Overdue); dokumen tidak dapat diunggah lagi.']);
         }
 

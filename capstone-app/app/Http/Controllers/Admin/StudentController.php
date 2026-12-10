@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RedirectsToTeamDetail;
 use App\Http\Controllers\Controller;
 use App\Models\Period;
 use App\Models\User;
 use App\Services\ScreeningService;
 use App\Services\TeamRegistration;
+use App\Support\MasterDataReturn;
 use App\Support\Sorting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +22,8 @@ use Illuminate\View\View;
  */
 class StudentController extends Controller
 {
+    use RedirectsToTeamDetail;
+
     public function index(Request $request, TeamRegistration $registration): View
     {
         $period = Period::workspace();
@@ -49,7 +53,7 @@ class StudentController extends Controller
             $existing->joinPeriod(Period::workspace(), true);
             $existing->syncActiveFromPeriods();
 
-            return redirect()->route('admin.students.index')->with('status', "{$existing->name} sudah memiliki akun mahasiswa dan kini ditambahkan ke periode ini. Data dan password akun tidak diubah.");
+            return MasterDataReturn::or($request, redirect()->route('admin.students.index'))->with('status', "{$existing->name} sudah memiliki akun mahasiswa dan kini ditambahkan ke periode ini. Data dan password akun tidak diubah.");
         }
 
         [$data, $grades] = $this->validated($request, $registration);
@@ -57,7 +61,7 @@ class StudentController extends Controller
         $student->save();
         $student->joinPeriod(Period::workspace());
 
-        return redirect()->route('admin.students.index')->with('status', 'Akun mahasiswa dibuat. Mahasiswa dapat masuk dengan email '.$data['email'].'.');
+        return MasterDataReturn::or($request, redirect()->route('admin.students.index'))->with('status', 'Akun mahasiswa dibuat. Mahasiswa dapat masuk dengan email '.$data['email'].'.');
     }
 
     public function update(Request $request, User $student, TeamRegistration $registration): RedirectResponse
@@ -69,7 +73,7 @@ class StudentController extends Controller
         }
         $student->fill($data)->setCourseGrades($grades)->save();
 
-        return redirect()->route('admin.students.index')->with('status', 'Data mahasiswa diperbarui.');
+        return MasterDataReturn::or($request, redirect()->route('admin.students.index'))->with('status', 'Data mahasiswa diperbarui.');
     }
 
     public function toggle(User $student): RedirectResponse
@@ -103,7 +107,7 @@ class StudentController extends Controller
         $message = "Peminatan {$student->name} ".($student->specialization ? "diatur ke {$student->specialization}." : 'dikosongkan.');
 
         // Dari Detail tim (Registrasi Tim / Monitoring progres / Riwayat): kembali dan buka lagi detail timnya.
-        return ($team ? TeamController::returnTo($team) : back())->with('status', $message);
+        return ($team ? $this->returnToTeam($team) : back())->with('status', $message);
     }
 
     /**

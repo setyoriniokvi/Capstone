@@ -62,7 +62,7 @@
             <x-empty title="Belum ada topik dosen" icon="book-open" />
         @else
             {{-- Kolom berlebar lega; bila melebihi layar tabel digeser ke samping. --}}
-            <x-scroll-pager>
+            <x-scroll-pager freeze="2">
                 <table class="data-table w-full min-w-[127rem] table-fixed [&_td]:px-4 [&_td]:py-4 [&_th]:px-4 [&_tbody_tr:hover_td]:bg-transparent">
                     <colgroup>
                         <col class="w-[4rem]"><col class="w-[14rem]"><col class="w-[20rem]"><col class="w-[16rem]"><col class="w-[11rem]"><col class="w-[12rem]">

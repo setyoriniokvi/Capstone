@@ -61,7 +61,7 @@
         @if ($results->isEmpty())
             <x-empty title="Belum ada tim yang dinilai" icon="table-cells">{{ $classes !== null ? 'Belum ada mahasiswa berkelas pada tim yang diterima.' : '' }}</x-empty>
         @else
-            <x-scroll-pager>
+            <x-scroll-pager freeze="2">
                 <table class="data-table border-t border-rule [&_td]:whitespace-nowrap">
                     <thead class="{{ $greenHead }}">
                         <tr>

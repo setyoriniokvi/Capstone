@@ -28,8 +28,9 @@ class MonitoringTablesTest extends TestCase
     public function test_monitoring_assessments_table_and_controls(): void
     {
         $html = $this->actingAs($this->admin)->get(route('admin.monitoring.assessments'))->assertOk()
-            ->assertSeeInOrder(['<th>Dosen</th>', '<th>Tim Uji</th>', '<th>Tim Bimbing</th>', '<th>Komponen Penilaian</th>', '<th>Reminder terakhir</th>'], false)
-            ->assertDontSee('<th>Status</th>', false)
+            // Kolom Status (Lengkap / Belum lengkap) kembali ditampilkan sebelum Reminder terakhir (revisi meeting)
+            ->assertSeeInOrder(['<th>Dosen</th>', '<th>Tim Uji</th>', '<th>Tim Bimbing</th>', '<th>Komponen Penilaian</th>', '<th>Status</th>', '<th>Reminder terakhir</th>'], false)
+            ->assertSee('lengkap')
             ->assertSee('Tim uji / bimbing')->assertSee('data-filter-own', false)->assertSee('<option value="pembimbing">Tim Bimbing</option>', false)
             ->assertSeeInOrder(['id="cari-dosen"', 'id="urut-monitoring-nilai"', 'id="peran"', 'id="status"'], false)
             ->assertSee('data-page-size="10"', false)->assertSee('<option value="0">Semua</option>', false)

@@ -40,7 +40,7 @@
             @if ($teams->isEmpty())
                 <div class="border-t border-rule"><x-empty :title="$filtered ? 'Tidak ada tim yang cocok' : 'Belum ada tim yang diterima'" icon="user-group" /></div>
             @else
-                <x-scroll-pager class="border-t border-rule">
+                <x-scroll-pager class="border-t border-rule" freeze="1">
                     <table class="data-table w-full min-w-[64rem] {{ $cells }}">
                         <thead class="{{ $greenHead }}"><tr>
                             <th>Nama tim</th><th>Topik final</th><th>Status topik</th><th>Dosen pembimbing</th><th>Dosen penguji</th><th>Log bimbingan</th><th><span class="sr-only">Detail</span></th>

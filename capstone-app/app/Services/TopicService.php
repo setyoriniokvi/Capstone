@@ -5,7 +5,10 @@ namespace App\Services;
 use App\Models\ActivityLog;
 use App\Models\ForbiddenKeyword;
 use App\Models\LecturerProfile;
+use App\Models\Period;
+use App\Models\RegistrationRule;
 use App\Models\RuleSpecialization;
+use App\Models\StudyProgram;
 use App\Models\Team;
 use App\Models\TeamLecturer;
 use App\Models\Topic;
@@ -87,6 +90,17 @@ class TopicService
      *
      * @return array{0: array, 1: array} [rules, messages]
      */
+    /** Pilihan formulir topik dosen versi admin: prodi, peminatan periode, dan dosen (pengusul utama & bersama). */
+    public function lecturerTopicFormData(?Period $period): array
+    {
+        return [
+            'programs' => StudyProgram::query()->orderBy('name')->get(),
+            'prodiSpecializations' => $period ? RegistrationRule::query()->where('period_id', $period->id)->with('specializations')->get()
+                ->flatMap(fn (RegistrationRule $rule) => $rule->specializations->pluck('name'))->unique()->sort()->values() : collect(),
+            'lecturers' => User::query()->lecturers()->inPeriod(active: true)->with('lecturerProfile')->orderBy('name')->get(),
+        ];
+    }
+
     public function lecturerTopicRules(int $periodId): array
     {
         $allowed = RuleSpecialization::query()->whereHas('rule', fn ($q) => $q->where('period_id', $periodId))->pluck('name')->all();

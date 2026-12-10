@@ -6,11 +6,12 @@ use App\Models\LecturerProfile;
 use App\Models\MasterDataLog;
 use App\Models\Period;
 use App\Models\User;
+use App\Services\MasterData\MasterDataLogger;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** Master Data: log data mahasiswa / dosen (sebelum & sesudah) dengan tab dan jumlah data per halaman. */
+/** Menu Log (dulu Master Data): log data mahasiswa / dosen (sebelum & sesudah) dengan tab dan jumlah data per halaman. */
 class MasterDataTest extends TestCase
 {
     use RefreshDatabase;
@@ -44,10 +45,11 @@ class MasterDataTest extends TestCase
         $this->assertSame([$old, 'email.benar@student.test'], [$email['before'], $email['after']]);
         $this->assertStringContainsString('(admin)', $log->actor_label);
 
-        // Log tetap tercatat, tetapi kartu Log Perubahan Data tidak ditampilkan di Master Data
-        $this->asAdmin()->get(route('admin.master-data.index'))->assertOk()
-            ->assertSee('Master Data Mahasiswa')->assertSee('Master Data Dosen')
-            ->assertDontSee('Log Perubahan Data')->assertDontSee('id="per-halaman-log"', false)->assertSeeInOrder(['Rubrik Peer Review', 'Master Data']);
+        // Kartu Log Perubahan Data di menu Log: siapa, kapan, sebelum → sesudah; menu Log lalu Master Data di sidebar
+        $this->asAdmin()->get(route('admin.logs.index'))->assertOk()
+            ->assertSee('Log Mahasiswa')->assertSee('Log Dosen')
+            ->assertSee('Log Perubahan Data')->assertSee('email.benar@student.test')->assertSee($old)
+            ->assertSeeInOrder(['Rubrik Peer Review', 'Log', 'Master Data', 'Konfigurasi']);
     }
 
     public function test_lecturer_tab_and_page_size(): void
@@ -56,8 +58,8 @@ class MasterDataTest extends TestCase
         $this->asAdmin();
         $profile->update(['nip' => '199901012020']);
 
-        $this->asAdmin()->get(route('admin.master-data.index', ['tab' => 'dosen']))->assertOk()
-            ->assertSee('Log Status Dosen')->assertDontSee('Log Perubahan Data Dosen');
+        $this->asAdmin()->get(route('admin.logs.index', ['tab' => 'dosen']))->assertOk()
+            ->assertSee('Log Status Dosen')->assertSee('Log Perubahan Data')->assertSee('199901012020');
         $this->assertTrue(MasterDataLog::query()->where('audience', 'dosen')->where('changes', 'like', '%199901012020%')->exists());
         $this->assertGreaterThan(10, MasterDataLog::query()->where('audience', 'mahasiswa')->count()); // data seeder ikut tercatat
     }
@@ -67,13 +69,13 @@ class MasterDataTest extends TestCase
         MasterDataLog::query()->delete(); // seperti database lama sebelum fitur log dipasang
         $student = User::query()->students()->first();
 
-        $added = (new \App\Services\MasterData\MasterDataLogger)->backfill();
+        $added = (new MasterDataLogger)->backfill();
         $this->assertGreaterThan(0, $added);
         $log = MasterDataLog::query()->where('entity_type', $student->getMorphClass())->where('entity_id', $student->id)->sole();
         $this->assertSame(['created', 'Sistem (data awal)', 'Akun Mahasiswa'], [$log->event, $log->actor_label, $log->entity]);
         $this->assertSame($student->created_at->toDateTimeString(), $log->created_at->toDateTimeString());
         $this->assertSame($student->email, collect($log->changes)->firstWhere('field', 'email')['after']);
 
-        $this->assertSame(0, (new \App\Services\MasterData\MasterDataLogger)->backfill()); // tidak dobel
+        $this->assertSame(0, (new MasterDataLogger)->backfill()); // tidak dobel
     }
 }

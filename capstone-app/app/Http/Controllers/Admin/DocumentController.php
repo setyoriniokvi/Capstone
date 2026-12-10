@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Document;
 use App\Models\DocumentVersion;
+use App\Models\Period;
+use App\Models\PeriodIntegration;
 use App\Services\DocumentService;
 use App\Services\Drive\DriveOAuth;
 use App\Support\PerPage;
@@ -44,8 +46,10 @@ class DocumentController extends Controller
             'versions' => $versions,
             'driveEnabled' => $documents->driveEnabled(),
             'documentService' => $documents,
-            'driveAuth' => config('capstone.drive.auth'),
+            'driveAuth' => PeriodIntegration::driveAuth(),
             'oauth' => $oauth,
+            // Kartu Koneksi Google Drive: Client ID & Client Secret OAuth per periode (kosong = tanpa nilai)
+            'integration' => ($period = Period::workspace()) ? PeriodIntegration::query()->where('period_id', $period->id)->first() : null,
             'counts' => DocumentVersion::query()->selectRaw('sync_status, count(*) as total')->groupBy('sync_status')->pluck('total', 'sync_status'),
         ]);
     }

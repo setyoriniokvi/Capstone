@@ -175,4 +175,19 @@ class Period extends Model
     {
         return $this->milestones->first(fn (Milestone $m) => $m->kind === 'dokumen' && $m->document_type === $documentType);
     }
+
+    /**
+     * Jenis dokumen yang dinilai lewat Rubrik Dokumen ("Dokumen terkait" indikator): jenis dokumen milestone periode ini,
+     * tanpa dokumen yang tidak dinilai rubrik (DocumentRubric::UNASSESSED_DOCUMENTS), urut sesuai config.
+     *
+     * @return array<string, string> jenis => label
+     */
+    public function assessedDocumentTypes(): array
+    {
+        $types = $this->milestones()->where('kind', 'dokumen')->whereNotNull('document_type')->pluck('document_type')->unique()
+            ->reject(fn ($t) => in_array($t, DocumentRubric::UNASSESSED_DOCUMENTS, true));
+
+        return collect(config('capstone.document_types'))->only($types->all())
+            ->union($types->diff(array_keys(config('capstone.document_types')))->mapWithKeys(fn ($t) => [$t => $t]))->all();
+    }
 }

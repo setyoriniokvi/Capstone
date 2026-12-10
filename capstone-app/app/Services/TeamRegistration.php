@@ -34,8 +34,9 @@ class TeamRegistration
     public function __construct(private ScreeningService $screening) {}
 
     /**
-     * Mahasiswa yang dapat di-invite ketua dari menu Tim Saya: aktif, belum bertim pada periode ini, bukan ketua sendiri.
-     * Akun tetap tersimpan walau timnya dihapus admin, jadi anggota lama dapat dipilih lagi.
+     * Mahasiswa aktif yang belum bertim (undangan diterima) pada periode ini — pilihan anggota di Tim Saya (tanpa ketua
+     * sendiri, $leader) dan di formulir tim admin. Akun tetap tersimpan walau timnya dihapus admin, jadi anggota lama
+     * dapat dipilih lagi.
      */
     public function availableStudents(Period $period, ?User $leader = null): Collection
     {
@@ -43,6 +44,28 @@ class TeamRegistration
             ->whereDoesntHave('memberships', fn ($q) => $q->where('invite_status', 'diterima')
                 ->whereHas('team', fn ($t) => $t->where('period_id', $period->id)))
             ->orderBy('name')->get(['id', 'name', 'nim', 'class_name', 'email', 'specialization', 'origin_region']);
+    }
+
+    /**
+     * Mahasiswa yang boleh dipilih di formulir tim admin: yang belum bertim, ditambah anggota tim yang sedang diubah.
+     *
+     * @return list<int>
+     */
+    public function selectableStudentIds(Period $period, ?Team $team = null): array
+    {
+        return $this->availableStudents($period)->pluck('id')->merge($team?->members->pluck('user_id') ?? [])->all();
+    }
+
+    /** Samakan anggota tim dengan daftar (indeks 0 = ketua); anggota yang dikeluarkan beserta lampirannya dihapus. */
+    public function syncMembers(Team $team, array $ids): void
+    {
+        $team->members()->whereNotIn('user_id', $ids)->get()->each(function (TeamMember $member) {
+            Storage::disk('local')->delete(array_filter([$member->khs_path, $member->domicile_path]));
+            $member->delete();
+        });
+        foreach ($ids as $i => $id) {
+            $team->members()->updateOrCreate(['user_id' => $id], ['is_leader' => $i === 0, 'invite_status' => 'diterima', 'responded_at' => now()]);
+        }
     }
 
     /**

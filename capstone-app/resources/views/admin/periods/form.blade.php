@@ -143,7 +143,7 @@
                                 <span class="w-14 shrink-0 tabular text-sm text-muted">Mg {{ $period->weekOfMilestone($m) }}</span>
                                 <div class="min-w-0 flex-1">
                                     <p class="font-medium">{{ $m->name }}</p>
-                                    <p class="text-sm text-muted"><span class="mr-1 rounded-md border border-rule bg-sunken px-1.5 py-0.5 text-caption font-medium">{{ config('capstone.milestone_categories.'.$m->category()) }}</span> @if ($m->document_type){{ config('capstone.document_types.'.$m->document_type) }} ({{ $m->fileTypesLabel() }})@else{{ $m->kindLabel() }}@endif · {{ $m->starts_at->translatedFormat('j M H:i') }} → {{ $m->due_at->translatedFormat('j M Y H:i') }}</p>
+                                    <p class="text-sm text-muted"><span class="mr-1 rounded-md border border-rule bg-sunken px-1.5 py-0.5 text-caption font-medium">{{ config('capstone.milestone_categories.'.$m->category()) }}</span> @if ($m->document_type){{ config('capstone.document_types.'.$m->document_type) }} ({{ $m->fileTypesLabel() }} · maks. {{ $m->maxSizeMb() }} MB)@else{{ $m->kindLabel() }}@endif · {{ $m->starts_at->translatedFormat('j M H:i') }} → {{ $m->due_at->translatedFormat('j M Y H:i') }}</p>
                                 </div>
                                 <button type="button" class="btn btn-secondary btn-sm" @click="toggle" :aria-expanded="expanded">Ubah</button>
                                 <form method="POST" action="{{ route('admin.milestones.destroy', $m) }}" data-confirm="Hapus milestone “{{ $m->name }}”?">@csrf @method('DELETE')

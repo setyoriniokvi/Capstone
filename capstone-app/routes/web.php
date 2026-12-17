@@ -19,6 +19,10 @@ Route::get('/', fn () => auth()->check() ? redirect()->route(auth()->user()->hom
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1')->name('login.attempt');
+    // Verifikasi dua langkah dosen & mahasiswa: kode OTP dari email
+    Route::get('/login/verifikasi', [LoginController::class, 'showOtp'])->name('login.otp');
+    Route::post('/login/verifikasi', [LoginController::class, 'verifyOtp'])->middleware('throttle:10,1,login-otp')->name('login.otp.verify');
+    Route::post('/login/verifikasi/kirim-ulang', [LoginController::class, 'resendOtp'])->middleware('throttle:5,1,login-otp-resend')->name('login.otp.resend');
 
     // F21 — registrasi akun ketua + tim; anggota mengatur password (Signed URL dari email) setelah tim diterima admin
     Route::get('/registrasi', [RegisterController::class, 'show'])->name('register');
@@ -68,6 +72,10 @@ Route::middleware(['auth', 'role:admin,admin_prodi', 'admin.period'])->prefix('a
     Route::middleware('role:admin')->group(function () {
         Route::post('periode-keluar', [Admin\PeriodController::class, 'leave'])->name('workspace.leave');
 
+        // Ganti password sendiri (menu profil), sama seperti dosen
+        Route::get('ganti-password', [Lecturer\PasswordController::class, 'edit'])->name('password.edit');
+        Route::put('ganti-password', [Lecturer\PasswordController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
+
         // F2
         Route::resource('periode', Admin\PeriodController::class)->parameters(['periode' => 'period'])->names('periods')->except('show');
         Route::post('periode/{period}/aktifkan', [Admin\PeriodController::class, 'activate'])->name('periods.activate');
@@ -107,10 +115,10 @@ Route::middleware(['auth', 'role:admin,admin_prodi', 'admin.period'])->prefix('a
     Route::put('mahasiswa/{student}', [Admin\StudentController::class, 'update'])->name('students.update');
     Route::post('mahasiswa/{student}/status', [Admin\StudentController::class, 'toggle'])->name('students.toggle');
     Route::put('mahasiswa/{student}/peminatan', [Admin\StudentController::class, 'specialization'])->name('students.specialization');
-    Route::get('impor/{type}/template', [Admin\ImportController::class, 'template'])->whereIn('type', ['dosen', 'mahasiswa', 'tim', 'clo', 'indikator', 'rubrik'])->name('imports.template');
-    Route::post('impor/{type}', [Admin\ImportController::class, 'preview'])->whereIn('type', ['dosen', 'mahasiswa', 'tim', 'clo', 'indikator', 'rubrik'])->name('imports.preview');
-    Route::get('impor/{type}/pratinjau', [Admin\ImportController::class, 'show'])->whereIn('type', ['dosen', 'mahasiswa', 'tim', 'clo', 'indikator', 'rubrik'])->name('imports.show');
-    Route::post('impor/{type}/simpan', [Admin\ImportController::class, 'commit'])->whereIn('type', ['dosen', 'mahasiswa', 'tim', 'clo', 'indikator', 'rubrik'])->name('imports.commit');
+    Route::get('impor/{type}/template', [Admin\ImportController::class, 'template'])->whereIn('type', ['dosen', 'mahasiswa', 'tim', 'clo', 'indikator', 'rubrik', 'lisan', 'peer'])->name('imports.template');
+    Route::post('impor/{type}', [Admin\ImportController::class, 'preview'])->whereIn('type', ['dosen', 'mahasiswa', 'tim', 'clo', 'indikator', 'rubrik', 'lisan', 'peer'])->name('imports.preview');
+    Route::get('impor/{type}/pratinjau', [Admin\ImportController::class, 'show'])->whereIn('type', ['dosen', 'mahasiswa', 'tim', 'clo', 'indikator', 'rubrik', 'lisan', 'peer'])->name('imports.show');
+    Route::post('impor/{type}/simpan', [Admin\ImportController::class, 'commit'])->whereIn('type', ['dosen', 'mahasiswa', 'tim', 'clo', 'indikator', 'rubrik', 'lisan', 'peer'])->name('imports.commit');
 
     // F4 / F6 — tim & approval registrasi
     Route::get('tim', [Admin\TeamController::class, 'index'])->name('teams.index');
@@ -151,6 +159,7 @@ Route::middleware(['auth', 'role:admin,admin_prodi', 'admin.period'])->prefix('a
     // Konfigurasi per periode: WhatsApp (Fonnte), Google Drive (OAuth), Folder Google Drive Database
     Route::get('konfigurasi', [Admin\ConfigurationController::class, 'index'])->name('config.index');
     Route::put('konfigurasi/whatsapp', [Admin\ConfigurationController::class, 'whatsapp'])->name('config.whatsapp');
+    Route::put('konfigurasi/email', [Admin\ConfigurationController::class, 'mail'])->name('config.mail');
     Route::put('konfigurasi/folder-drive', [Admin\ConfigurationController::class, 'folders'])->name('config.folders');
 
     // F11 / F12
@@ -284,7 +293,6 @@ Route::middleware(['auth', 'role:dosen'])->prefix('dosen')->name('dosen.')->grou
     Route::put('penilaian/{team}/{component}/skor', [Lecturer\AssessmentController::class, 'scores'])->name('assessments.scores');
     Route::delete('penilaian/{team}/{component}/skor', [Lecturer\AssessmentController::class, 'destroyScores'])->name('assessments.scores.destroy');
 
-    // F18 — Rekap Nilai Kelas (dosen kelas): pilih kelas, lalu ekspor iGadis kelas itu
-    Route::get('rekap-nilai', [Lecturer\RecapController::class, 'index'])->name('recap.index');
+    // F18 — Ekspor iGadis per kelas (semua dosen; tombol di halaman Penilaian): seluruh mahasiswa kelas terpilih
     Route::get('rekap-nilai/ekspor', [Lecturer\RecapController::class, 'export'])->name('recap.export');
 });

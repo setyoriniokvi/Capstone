@@ -48,7 +48,7 @@ class DashboardController extends Controller
             // Kuota di tab kartu sambutan hanya untuk peran dosen ini (pembimbing / penguji; belum keduanya → keduanya).
             'roles' => $user->lecturerRoles() ?: ['pembimbing', 'penguji'],
             // Akun hasil impor yang belum mengganti password default diingatkan di dashboard.
-            'usesDefaultPassword' => $user->usesDefaultPassword(),
+            'usesDefaultPassword' => $user->usesDefaultPasswordCached(),
             // Kuota bimbingan/uji dari pengaturan admin (per dosen → kategori → global).
             'quota' => $period ? $loads->quotaFor($user, $period) : null,
             'todo' => $period ? $this->todo($user, $period, $pendingAssessments) : collect(),

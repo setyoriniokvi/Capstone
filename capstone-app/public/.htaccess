@@ -5,6 +5,13 @@
 
     RewriteEngine On
 
+    # Production: paksa HTTPS (localhost / 127.0.0.1 dikecualikan agar server lokal tetap bisa dipakai).
+    # X-Forwarded-Proto: hosting yang menaruh SSL di depan (proxy) mengirim https lewat header ini.
+    RewriteCond %{HTTPS} off
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
@@ -22,4 +29,20 @@
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
+</IfModule>
+
+# Aset hasil build Vite (public/build/assets) bernama dengan hash isi (app-CaSgUbRi.js): aman di-cache 1 tahun.
+# File berubah → nama berubah → browser otomatis mengambil yang baru. manifest.json tidak di-cache lama.
+<IfModule mod_headers.c>
+    <If "%{REQUEST_URI} =~ m#^/build/assets/#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+    <If "%{REQUEST_URI} =~ m#^/icons/#">
+        Header set Cache-Control "public, max-age=604800"
+    </If>
+</IfModule>
+
+# Kompresi teks (LiteSpeed di Hostinger umumnya sudah mengompres otomatis; aturan ini untuk Apache).
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/css text/plain text/javascript application/javascript application/json image/svg+xml
 </IfModule>

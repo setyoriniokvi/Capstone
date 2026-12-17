@@ -28,7 +28,7 @@ class TopicController extends Controller
 
         $all = $period ? Topic::query()->where('period_id', $period->id)->where('source', 'dosen')
             ->where(fn ($q) => $q->where('status', 'diterima')->orWhere(fn ($q) => $q->proposedBy($userId)))
-            ->with('lecturer', 'proposers')
+            ->with('lecturer.lecturerProfile', 'proposers.lecturerProfile') // nomor WA pengusul (waNumber) tanpa query per dosen
             ->withCount([
                 'applications as accepted_count' => fn ($q) => $q->where('status', 'diterima'),
                 'applications as pending_count' => fn ($q) => $q->where('status', 'menunggu'),

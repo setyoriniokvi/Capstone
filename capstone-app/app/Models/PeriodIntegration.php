@@ -8,19 +8,31 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Kredensial layanan luar per periode: token Fonnte + nomor WhatsApp pengirim (menu Konfigurasi), client ID & secret
- * OAuth Google Drive (kartu Koneksi Google Drive di menu Konfigurasi). Token & secret terenkripsi (APP_KEY).
+ * OAuth Google Drive (kartu Koneksi Google Drive di menu Konfigurasi), dan SMTP email (kartu Email; kosong = MAIL_* .env).
+ * Token, secret & password terenkripsi (APP_KEY).
  * Tiap periode berdiri sendiri: isian kosong = periode itu memang tanpa nilai (tidak ada cadangan .env).
  * Nilai .env hanya disalin sekali ke periode yang sudah ada (migrasi copy_env_integrations_to_periods).
  */
 class PeriodIntegration extends Model
 {
-    protected $fillable = ['period_id', 'fonnte_token', 'wa_sender', 'drive_auth', 'drive_client_id', 'drive_client_secret', 'drive_service_account', 'updated_by'];
+    protected $fillable = ['period_id', 'fonnte_token', 'wa_sender', 'drive_auth', 'drive_client_id', 'drive_client_secret', 'drive_service_account',
+        'mail_host', 'mail_port', 'mail_scheme', 'mail_username', 'mail_password', 'mail_from_address', 'mail_from_name', 'updated_by'];
 
-    protected $hidden = ['fonnte_token', 'drive_client_secret', 'drive_service_account'];
+    protected $hidden = ['fonnte_token', 'drive_client_secret', 'drive_service_account', 'mail_password'];
+
+    /** Enkripsi koneksi SMTP: kosong = otomatis (port 465 → SSL, lainnya STARTTLS bila tersedia). */
+    public const MAIL_SCHEMES = ['' => 'Otomatis (sesuai port)', 'smtps' => 'SSL (port 465)', 'smtp' => 'STARTTLS / tanpa SSL (port 587 / 25)'];
 
     protected function casts(): array
     {
-        return ['fonnte_token' => 'encrypted', 'drive_client_secret' => 'encrypted', 'drive_service_account' => 'encrypted'];
+        return ['fonnte_token' => 'encrypted', 'drive_client_secret' => 'encrypted', 'drive_service_account' => 'encrypted',
+            'mail_password' => 'encrypted', 'mail_port' => 'integer'];
+    }
+
+    /** Periode ini memakai SMTP sendiri (host diisi di menu Konfigurasi); selain itu MAIL_* dari .env. */
+    public function hasMail(): bool
+    {
+        return filled($this->mail_host);
     }
 
     public function period(): BelongsTo

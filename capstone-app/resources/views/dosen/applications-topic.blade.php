@@ -64,8 +64,9 @@
             <p class="border-t border-rule px-5 py-5 text-sm text-muted sm:px-6">Tidak ada pengajuan topik yang menunggu.</p>
         @else
             <table class="data-table min-w-0 w-full table-fixed border-t border-rule {{ $cells }} [&_tbody_tr:hover_td]:bg-transparent">
-                <colgroup><col class="w-[18%]"><col class="w-[20%]"><col class="w-[20%]"><col class="w-[13%]"><col class="w-[14%]"><col class="w-[15%]"></colgroup>
-                <thead class="{{ $greenHead }}"><tr><th>Nama tim</th><th>Anggota</th><th>Peminatan</th><th>Portofolio</th><th>Detail tim</th><th class="text-center">Aksi</th></tr></thead>
+                {{-- Layar < md: kolom Anggota, Peminatan, Portofolio disembunyikan; isinya tampil di bawah nama tim --}}
+                <colgroup><col class="md:w-[18%]"><col class="max-md:hidden md:w-[20%]"><col class="max-md:hidden md:w-[20%]"><col class="max-md:hidden md:w-[13%]"><col class="w-[5.75rem] md:w-[14%]"><col class="w-[6.5rem] md:w-[15%]"></colgroup>
+                <thead class="{{ $greenHead }}"><tr><th>Nama tim</th><th class="max-md:hidden">Anggota</th><th class="max-md:hidden">Peminatan</th><th class="max-md:hidden">Portofolio</th><th>Detail tim</th><th class="text-center">Aksi</th></tr></thead>
                 <tbody data-sort-list>
                     @foreach ($pending as $app)
                         @php
@@ -73,22 +74,29 @@
                             $members = $app->team->members->where('invite_status', 'diterima');
                         @endphp
                         <tr x-data="disclosure" data-filter-item data-filter-peminatan="{{ $members->pluck('user.specialization')->filter()->unique()->implode('|') }}" data-sort-item data-sort-nama="{{ $app->team->name }}" data-sort-terbaru="{{ $app->created_at?->timestamp }}" data-sort-kategori="{{ $members->pluck('user.specialization')->filter()->unique()->sort()->implode(', ') }}" class="[&>td]:py-4 [&>td]:align-top">
-                            <td class="font-semibold text-ink">{{ $app->team->name }}</td>
-                            <td class="text-sm">
+                            @php $specs = $members->pluck('user.specialization')->filter()->unique()->sort()->values(); @endphp
+                            <td>
+                                <p class="font-semibold text-ink">{{ $app->team->name }}</p>
+                                <div class="mt-1.5 space-y-2 md:hidden">
+                                    <ul class="space-y-0.5 text-sm text-ink">@foreach ($members as $m)<li>{{ $m->user->name }}</li>@endforeach</ul>
+                                    @if ($specs->isNotEmpty())<ul class="flex flex-wrap gap-1.5">@foreach ($specs as $spec)<li class="{{ $chip }}">{{ $spec }}</li>@endforeach</ul>@endif
+                                    @if ($app->portfolio_url)<a href="{{ $portfolioHref($app->portfolio_url) }}" target="_blank" rel="noopener noreferrer" class="link inline-flex items-center gap-1 text-sm"><x-heroicon-o-arrow-top-right-on-square class="h-4 w-4" /> Portofolio</a>@endif
+                                </div>
+                            </td>
+                            <td class="max-md:hidden text-sm">
                                 <ul class="space-y-0.5 text-ink">
                                     @foreach ($members as $m)<li>{{ $m->user->name }}</li>@endforeach
                                 </ul>
                             </td>
                             {{-- Peminatan anggota tim (tanpa duplikat) --}}
-                            <td>
-                                @php $specs = $members->pluck('user.specialization')->filter()->unique()->sort()->values(); @endphp
+                            <td class="max-md:hidden">
                                 @if ($specs->isNotEmpty())
                                     <ul class="flex flex-wrap gap-1.5">@foreach ($specs as $spec)<li class="{{ $chip }}">{{ $spec }}</li>@endforeach</ul>
                                 @else
                                     <span class="text-sm text-muted">—</span>
                                 @endif
                             </td>
-                            <td class="!align-middle">
+                            <td class="max-md:hidden !align-middle">
                                 @if ($app->portfolio_url)
                                     <a href="{{ $portfolioHref($app->portfolio_url) }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" title="{{ $app->portfolio_url }}">
                                         <x-heroicon-o-arrow-top-right-on-square class="h-4 w-4" /> Lihat
@@ -99,7 +107,7 @@
                             </td>
                             <td class="!align-middle">
                                 <div x-data="disclosure">
-                                    <button type="button" class="btn btn-secondary btn-sm" @click="toggle">Detail tim</button>
+                                    <button type="button" class="btn btn-secondary btn-sm h-auto whitespace-normal py-1.5 leading-tight" @click="toggle">Detail tim</button>
                                     <x-modal width="sm:max-w-3xl">
                                         <x-slot:heading>Detail {{ $app->team->name }}</x-slot:heading>
                                         @include('dosen._application-detail', ['app' => $app])

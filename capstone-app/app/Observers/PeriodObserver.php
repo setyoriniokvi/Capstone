@@ -8,7 +8,7 @@ use App\Support\PeriodContext;
 
 /**
  * Efek samping siklus hidup periode. Dipisah dari model agar model tidak bergantung pada service:
- *   - periode baru menyalin data master (dari periode sumber Period::$masterSource, atau data master bawaan);
+ *   - periode baru menyalin data master bawaan (Period::$masterSource = null; id periode hanya untuk penyalinan internal);
  *   - periode aktif berubah → konteks periode dosen & mahasiswa dihitung ulang.
  */
 class PeriodObserver
@@ -24,8 +24,14 @@ class PeriodObserver
 
     public function saved(Period $period): void
     {
+        app()->forgetInstance('period.row'); // memo PeriodContext::remembered() tidak boleh memegang data lama
         if ($period->wasChanged('is_active') || $period->wasRecentlyCreated) {
             PeriodContext::refresh(periodsChanged: true);
         }
+    }
+
+    public function deleted(Period $period): void
+    {
+        app()->forgetInstance('period.row');
     }
 }

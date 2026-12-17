@@ -14,6 +14,9 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // MySQL/MariaDB: foreign key user_id membutuhkan index. Index unik user_id dihapus di bawah, jadi index biasa
+        // dibuat lebih dulu (tanpa ini migration gagal: "Cannot drop index ... needed in a foreign key constraint").
+        Schema::table('lecturer_profiles', fn (Blueprint $table) => $table->index('user_id'));
         Schema::table('lecturer_profiles', function (Blueprint $table) {
             $table->foreignId('period_id')->nullable()->constrained()->cascadeOnDelete();
             $table->string('phone', 30)->nullable();

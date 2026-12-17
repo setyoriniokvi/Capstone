@@ -1,4 +1,4 @@
-{{-- F18 — Rekap Penilaian (admin; dosen kelas: Rekap Nilai Kelas). Langkah kedua setelah Raw Data Penilaian: nilai per
+{{-- F18 — Rekap Penilaian admin (dosen mengekspor iGadis per kelas lewat tombol di halaman Penilaian). Langkah kedua setelah Raw Data Penilaian: nilai per
      bentuk penilaian × CLO seperti sheet "Indikator Draft -> Igadis", sekaligus pengambilan data untuk iGadis (Ekspor iGadis).
      Atas tabel: [Kelas] (dosen kelas: menyaring langsung di browser; Ekspor iGadis aktif setelah kelas dipilih) · Cari · Sort (langsung di browser) dan jumlah tim lengkap.
      Tabel: NIM | Nama | Kelas | Nama Tim | bentuk penilaian × CLO (judul 4 baris: bentuk penilaian · CLO capstone · CLO iGadis

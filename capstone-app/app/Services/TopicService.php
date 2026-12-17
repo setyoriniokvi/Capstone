@@ -268,6 +268,22 @@ class TopicService
      */
     public function apply(Team $team, Topic $topic, string $portfolioUrl): TopicApplication
     {
+        // Kunci baris tim & topik: klik ganda / dua anggota tim yang melamar bersamaan tidak menghasilkan lamaran ganda,
+        // dan cek kuota memakai data terbaru.
+        $application = DB::transaction(function () use ($team, $topic, $portfolioUrl) {
+            $team = Team::query()->lockForUpdate()->findOrFail($team->id);
+            $topic = Topic::query()->lockForUpdate()->findOrFail($topic->id);
+
+            return $this->createApplication($team, $topic, $portfolioUrl);
+        });
+
+        SystemNotice::sendTo($this->proposersOf($topic), 'Lamaran topik baru', "{$team->name} melamar “{$topic->title}”.", route('dosen.applications.show', $topic));
+
+        return $application;
+    }
+
+    private function createApplication(Team $team, Topic $topic, string $portfolioUrl): TopicApplication
+    {
         $errors = match (true) {
             $team->status !== 'diterima' => 'Registrasi tim belum diterima.',
             $topic->source !== 'dosen' || $topic->status !== 'diterima' || $topic->period_id !== $team->period_id => 'Topik tidak tersedia.',
@@ -281,15 +297,11 @@ class TopicService
             throw ValidationException::withMessages(['topic' => $errors]);
         }
 
-        $application = TopicApplication::create([
+        return TopicApplication::create([
             'topic_id' => $topic->id,
             'team_id' => $team->id,
             'portfolio_url' => $portfolioUrl,
         ]);
-
-        SystemNotice::sendTo($this->proposersOf($topic), 'Lamaran topik baru', "{$team->name} melamar “{$topic->title}”.", route('dosen.applications.show', $topic));
-
-        return $application;
     }
 
     public function withdraw(TopicApplication $application): void
@@ -313,8 +325,12 @@ class TopicService
     public function decide(TopicApplication $application, bool $accept, ?string $notes, User $lecturer): void
     {
         DB::transaction(function () use ($application, $accept, $notes, $lecturer) {
-            $application = TopicApplication::query()->lockForUpdate()->findOrFail($application->id);
+            // Urutan kunci sama dengan apply(): tim → topik → lamaran. Mengunci lamaran lebih dulu membuat dua dosen yang
+            // memutuskan lamaran berbeda pada topik yang sama saling menunggu (deadlock MySQL → halaman error), karena
+            // keputusan "diterima" ikut mengubah lamaran lain milik topik/tim tersebut.
+            Team::query()->lockForUpdate()->findOrFail($application->team_id);
             $topic = Topic::query()->lockForUpdate()->findOrFail($application->topic_id);
+            $application = TopicApplication::query()->lockForUpdate()->findOrFail($application->id);
 
             if ($application->status !== 'menunggu') {
                 throw ValidationException::withMessages(['application' => 'Lamaran ini sudah diputuskan.']);

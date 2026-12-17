@@ -39,11 +39,12 @@
                 <thead class="bg-brand-tint [&>tr>th]:border-0 [&>tr>th]:py-3 [&>tr>th]:text-sm [&>tr>th]:font-semibold [&>tr>th]:text-brand-deep">
                     <tr>
                         {{-- Nilai disesuaikan selebar isian + Simpan; kolom lain berbagi sisa lebar --}}
-                        <th class="w-[34%]">Mahasiswa</th>
-                        <th class="w-[16%]">Kelas</th>
-                        <th class="w-[26%]">Tim</th>
-                        <th class="w-[24%] !text-center">Nilai final</th>
-                        <th class="w-[8.75rem] !text-center md:w-[10rem]">Nilai disesuaikan</th>
+                        {{-- Layar < md: Kelas, Tim, Nilai final tampil di bawah nama mahasiswa --}}
+                        <th class="md:w-[34%]">Mahasiswa</th>
+                        <th class="max-md:hidden md:w-[16%]">Kelas</th>
+                        <th class="max-md:hidden md:w-[26%]">Tim</th>
+                        <th class="max-md:hidden md:w-[24%] !text-center">Nilai final</th>
+                        <th class="w-[10.5rem] !text-center md:w-[11rem]">Nilai disesuaikan</th>
                     </tr>
                 </thead>
                 <tbody data-sort-list>
@@ -62,10 +63,12 @@
                                 <td>
                                     <p class="font-medium text-ink">{{ $student->name }}</p>
                                     <p class="code text-caption text-muted">{{ $student->nim }}</p>
+                                    <p class="mt-1 text-caption text-muted md:hidden">{{ $team->name }}@if ($student->class_name) · Kelas {{ $student->class_name }}@endif</p>
+                                    <p class="text-caption text-muted md:hidden">Nilai final: <span class="font-semibold text-ink tabular">{{ $ready ? $num($row['total']) : '-' }}</span></p>
                                 </td>
-                                <td class="code">{{ $student->class_name ?? '-' }}</td>
-                                <td>{{ $team->name }}</td>
-                                <td class="text-center tabular">
+                                <td class="code max-md:hidden">{{ $student->class_name ?? '-' }}</td>
+                                <td class="max-md:hidden">{{ $team->name }}</td>
+                                <td class="max-md:hidden text-center tabular">
                                     @if ($ready)
                                         <span class="font-semibold text-ink">{{ $num($row['total']) }}</span>
                                         @if ($row['adjusted'] !== null)<p class="text-caption text-muted">Sistem {{ $num($row['system_total']) }}</p>@endif

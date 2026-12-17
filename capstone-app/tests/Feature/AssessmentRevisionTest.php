@@ -23,7 +23,7 @@ use Tests\TestCase;
 /**
  * Revisi penilaian (bimbingan Bu Syfa + sheet "Indikator Draft -> Igadis"): kode CLO iGadis, nilai level rubrik
  * (95/80/70/50/40/0), Raw Data per indikator, Rekap Penilaian, dua skenario form dosen, penilaian setelah tenggat,
- * Penyesuaian Nilai pembimbing, dan Rekap Nilai Kelas dosen kelas.
+ * Penyesuaian Nilai pembimbing, dan Ekspor iGadis per kelas dari halaman Penilaian dosen.
  */
 class AssessmentRevisionTest extends TestCase
 {
@@ -204,12 +204,11 @@ class AssessmentRevisionTest extends TestCase
         $this->assertNull((new ScoreCalculator)->forTeam($this->team->fresh())['rows']->firstWhere('student.id', $student->id)['adjusted']);
     }
 
-    public function test_class_lecturer_picks_class_then_exports_igadis(): void
+    public function test_any_lecturer_exports_igadis_for_whole_class_from_assessment_page(): void
     {
-        $lecturer = User::query()->where('email', 'dosen@gmail.com')->firstOrFail();
-        $this->actingAs($lecturer)->get(route('dosen.recap.index'))->assertForbidden();
-
-        $lecturer->lecturerProfile->update(['is_class_lecturer' => true]);
+        // Dosen biasa (bukan dosen kelas, tidak menangani tim ini)
+        $lecturer = User::query()->where('role', 'dosen')->whereNotIn('id', $this->team->lecturers()->pluck('lecturer_id'))->firstOrFail();
+        $lecturer->lecturerProfile?->update(['is_class_lecturer' => false]);
         // Satu anggota di kelas SI-47-99, anggota lain di kelas lain
         $members = $this->team->activeUsers()->orderBy('name')->get();
         $student = $members->first();
@@ -217,16 +216,18 @@ class AssessmentRevisionTest extends TestCase
         $members->skip(1)->each->update(['class_name' => 'SI-47-98']);
         $class = 'SI-47-99';
 
-        $this->actingAs($lecturer)->get(route('dosen.dashboard'))->assertSee('Rekap Nilai Kelas');
-        $this->actingAs($lecturer)->get(route('dosen.recap.index'))->assertOk()->assertSee('Semua kelas')->assertSee($class)->assertSee('data-filter-kelas="'.$class.'"', false);
-        $this->actingAs($lecturer)->get(route('dosen.recap.export', ['mode' => 'igadis']))->assertRedirect(route('dosen.recap.index'));
+        // Tidak ada menu sidebar tersendiri; tombol Ekspor iGadis di halaman Penilaian → popup pilih kelas
+        $this->actingAs($lecturer)->get(route('dosen.dashboard'))->assertDontSee('Rekap Nilai Kelas');
+        $this->actingAs($lecturer)->get(route('dosen.assessments.index'))->assertOk()->assertSee('Ekspor iGadis')
+            ->assertSee('action="'.route('dosen.recap.export').'"', false)->assertSee('<option value="'.$class.'">', false)->assertSee('SI-47-98');
 
-        // Semua kelas dikirim, pilihan kelas menyaring di browser; tautan ekspor sudah membawa kelas terpilih
-        $this->actingAs($lecturer)->get(route('dosen.recap.index', ['kelas' => $class]))->assertOk()->assertSee($student->name)->assertSee('PLO01-CLO10')
-            ->assertSee('data-filter-kelas="SI-47-98"', false)->assertSee('kelas='.$class, false)->assertSee('<option value="'.$class.'" selected', false);
+        // Tanpa kelas / kelas tidak dikenal → kembali ke Penilaian dengan pesan
+        $this->actingAs($lecturer)->get(route('dosen.recap.export', ['mode' => 'igadis']))->assertRedirect(route('dosen.assessments.index'))->assertSessionHasErrors('export');
+        $this->actingAs($lecturer)->get(route('dosen.recap.export', ['mode' => 'igadis', 'kelas' => 'TIDAK-ADA']))->assertRedirect(route('dosen.assessments.index'));
+
+        // Ekspor berisi seluruh mahasiswa kelas terpilih walau timnya tidak ditangani dosen ini
         $file = $this->actingAs($lecturer)->get(route('dosen.recap.export', ['mode' => 'igadis', 'kelas' => $class]))->assertOk()->assertDownload()
             ->baseResponse->getFile()->getPathname();
-        // Ekspor hanya berisi mahasiswa kelas terpilih
         $sheet = IOFactory::load($file)->getActiveSheet();
         $this->assertSame($class, $sheet->getCell('C5')->getValue());
         $this->assertNull($sheet->getCell('C6')->getValue());

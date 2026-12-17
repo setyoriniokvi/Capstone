@@ -28,7 +28,7 @@ class ScoreAdjustmentController extends Controller
         $period = Period::active();
         $teams = $period ? Team::query()->where('period_id', $period->id)->where('status', 'diterima')
             ->whereHas('lecturers', fn ($q) => $q->where('lecturer_id', $request->user()->id)->where('role', 'pembimbing'))
-            ->orderBy('name')->get() : collect();
+            ->with(ScoreCalculator::EAGER)->orderBy('name')->get() : collect();
 
         return view('dosen.assessments.adjustments', [
             'results' => $teams->map(fn (Team $team) => ['team' => $team] + $calculator->forTeam($team)),

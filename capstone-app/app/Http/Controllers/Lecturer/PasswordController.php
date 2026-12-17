@@ -4,20 +4,25 @@ namespace App\Http\Controllers\Lecturer;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 /**
- * Dosen mengganti password sendiri (menu profil → Ganti Password). Akun hasil impor memakai password default
- * (config capstone.lecturer_default_password) sampai diganti di sini.
+ * Dosen dan admin fakultas mengganti password sendiri (menu profil → Ganti Password). Akun dosen hasil impor memakai
+ * password default (config capstone.lecturer_default_password) sampai diganti di sini.
+ * Rute: dosen.password.* dan admin.password.* (hanya role admin).
  */
 class PasswordController extends Controller
 {
     public function edit(Request $request): View
     {
-        return view('dosen.password', ['usesDefault' => $request->user()->usesDefaultPassword()]);
+        return view('dosen.password', [
+            'usesDefault' => $request->user()->usesDefaultPasswordCached(),
+            'area' => self::area($request),
+        ]);
     }
 
     public function update(Request $request): RedirectResponse
@@ -38,11 +43,20 @@ class PasswordController extends Controller
             return back()->withErrors(['password' => 'Jangan memakai password default. Pilih password lain.']);
         }
 
+        // Perangkat lain (sesi & "ingat saya") dikeluarkan oleh User::revokeOtherSessions(); perangkat ini tetap masuk.
         $user->forceFill(['password' => $data['password']])->save();
-        // Perangkat lain yang masih masuk dengan password lama dikeluarkan; perangkat ini tetap masuk.
-        DB::table('sessions')->where('user_id', $user->id)->where('id', '!=', $request->session()->getId())->delete();
+        $request->session()->forget(User::defaultPasswordSessionKey($user->id));
+        if ($request->cookies->has(Auth::guard()->getRecallerName())) {
+            Auth::login($user, remember: true); // terbitkan ulang cookie "ingat saya" perangkat ini dengan token baru
+        }
         ActivityLog::record('change_password');
 
-        return redirect()->route('dosen.password.edit')->with('status', 'Password berhasil diganti.');
+        return redirect()->route(self::area($request).'.password.edit')->with('status', 'Password berhasil diganti.');
+    }
+
+    /** Awalan nama rute sesuai peran: "admin" untuk admin fakultas, selain itu "dosen". */
+    private static function area(Request $request): string
+    {
+        return $request->user()->isFacultyAdmin() ? 'admin' : 'dosen';
     }
 }

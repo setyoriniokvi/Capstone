@@ -68,40 +68,39 @@ class PeriodController extends Controller
 
     public function create(): View
     {
-        $sources = Period::query()->latest('starts_on')->orderByDesc('id')->get();
-
         return view('admin.periods.form', [
             'period' => new Period(['semester' => 'ganjil']),
             'rule' => null,
-            'sources' => $sources,
             'lecturerComponents' => collect(),
-            // Jadwal penilaian periode baru: bentuk penilaian dosen milik tiap sumber data master ('' = bawaan)
-            'componentSets' => collect(['' => null])->merge($sources->pluck('id', 'id'))
-                ->map(fn ($id) => AssessmentComponent::inPeriod($id)->orderBy('sort_order')->orderBy('id')->get()
-                    ->reject->isPeerReview()->values()),
+            // Jadwal penilaian periode baru: bentuk penilaian dosen dari data master bawaan (periode baru selalu mulai
+            // dari data master bawaan; tidak menyalin periode lain)
+            'componentSets' => collect(['' => AssessmentComponent::inPeriod(null)->orderBy('sort_order')->orderBy('id')->get()
+                ->reject->isPeerReview()->values()]),
         ]);
     }
 
     public function store(Request $request, PeriodSetup $setup): RedirectResponse
     {
-        $source = $request->validate([
-            'master_source' => ['nullable', 'integer', 'exists:periods,id'],
-        ])['master_source'] ?? null;
         $admin = $this->validatedAdmin($request);
         $data = $this->validatedPeriod($request);
         $milestones = $this->draftMilestones($request);
         $components = $this->draftComponents($request);
         $rule = $this->validatedRule($request);
+        $removed = $request->validate([
+            'removed_components' => ['nullable', 'array'],
+            'removed_components.*' => ['string', 'max:100'],
+        ])['removed_components'] ?? [];
 
         $period = $setup->create(
             $data,
-            $source ? (int) $source : null,
+            null, // data master bawaan
             $milestones,
             (array) $request->input('drive_folders', []),
             (array) $request->input('windows', []),
             $components,
             $rule,
             $admin,
+            array_values($removed),
         );
         ActivityLog::record('create_period', $period);
 

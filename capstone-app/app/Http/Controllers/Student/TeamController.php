@@ -42,8 +42,7 @@ class TeamController extends StudentController
             throw ValidationException::withMessages(['team' => 'Anda sudah tergabung dalam tim pada periode ini.']);
         }
 
-        $data = $registration->validate($request, $period, $user);
-        $team = $registration->save($period, $data, $request);
+        $team = $registration->register($request, $period, $user);
         $result = $registration->submitted($team, $user);
 
         return redirect()->route('mahasiswa.team.show')

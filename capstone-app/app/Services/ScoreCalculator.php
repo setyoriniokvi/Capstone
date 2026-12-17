@@ -10,6 +10,7 @@ use App\Models\PeerReview;
 use App\Models\ScoreRule;
 use App\Models\Team;
 use App\Models\User;
+use App\Support\PeriodContext;
 use Illuminate\Support\Collection;
 
 /**
@@ -26,34 +27,96 @@ use Illuminate\Support\Collection;
  */
 class ScoreCalculator
 {
-    private ?Collection $indicators = null;
+    /** Data master turunan (indikator, CLO, rumus, kolom) yang diingat; dikosongkan bila periode konteks berganti. */
+    private array $memo = [];
 
-    private ?Collection $clos = null;
+    private int|false|null $memoPeriod = false;
+
+    /**
+     * Relasi yang dibaca forTeam() / rawForTeam(): eager-load sekali untuk seluruh daftar tim (Team::with(EAGER))
+     * agar halaman rekap tidak menjalankan ±6 query per tim.
+     */
+    public const EAGER = ['activeUsers', 'assessments.scores', 'lecturers', 'scoreAdjustments', 'peerReviews'];
+
+    /** Peer review tim: dari relasi bila sudah di-eager-load, selain itu satu query (hasil sama). */
+    private function peerReviewsOf(Team $team): Collection
+    {
+        return $team->relationLoaded('peerReviews') ? $team->peerReviews : PeerReview::query()->where('team_id', $team->id)->get();
+    }
+
+    /**
+     * Nilai turunan data master diingat selama instance ini dipakai untuk periode konteks yang sama (rekap ratusan tim
+     * memanggil indicatorsFor / formulaOf / maxInterval untuk setiap skor). Periode konteks berganti → dihitung ulang.
+     */
+    private function memo(string $key, \Closure $compute): mixed
+    {
+        $period = PeriodContext::id();
+        if ($this->memoPeriod !== $period) {
+            $this->memo = [];
+            $this->memoPeriod = $period;
+        }
+        if (! array_key_exists($key, $this->memo)) {
+            $this->memo[$key] = $compute();
+        }
+
+        return $this->memo[$key];
+    }
+
+    /** Interval maksimum per objek indikator (rubriknya sudah dimuat pada objek itu, jadi hasilnya tetap). */
+    private ?\WeakMap $maxIntervals = null;
+
+    /**
+     * Rumus bentuk penilaian (AssessmentComponent::formulaOf) diingat selama isi config-nya sama; bila admin mengubah
+     * rumus (config dimuat ulang), dihitung ulang.
+     */
+    private function formula(string $component): array
+    {
+        $raw = config("capstone.components.{$component}.formula");
+        $cached = $this->memo['formula'][$component] ?? null;
+        if ($cached === null || $cached[0] !== $raw || $this->memoPeriod !== PeriodContext::id()) {
+            $cached = [$raw, AssessmentComponent::formulaOf($component)];
+            if ($this->memoPeriod === PeriodContext::id()) {
+                $this->memo['formula'][$component] = $cached;
+            }
+        }
+
+        return $cached[1];
+    }
 
     public function clos(): Collection
     {
-        return $this->clos ??= Clo::query()->with('componentWeights')->orderBy('code')->get();
+        return $this->memo('clos', fn () => Clo::query()->with('componentWeights')->orderBy('code')->get());
     }
 
     public function indicators(): Collection
     {
-        return $this->indicators ??= Indicator::query()->with('componentWeights', 'clo', 'rubric')->orderBy('code')->get();
+        return $this->memo('indicators', fn () => Indicator::query()->with('componentWeights', 'clo', 'rubric')->orderBy('code')->get());
+    }
+
+    private function indicatorById(int $id): ?Indicator
+    {
+        return $this->memo('indicatorById', fn () => $this->indicators()->keyBy('id'))->get($id);
+    }
+
+    private function cloCode(int $cloId): ?string
+    {
+        return $this->memo('cloCode', fn () => $this->clos()->pluck('code', 'id'))->get($cloId);
     }
 
     /** Indikator yang memiliki bobot pada bentuk penilaian tertentu. */
     public function indicatorsFor(string $component): Collection
     {
-        return $this->indicators()->filter(fn (Indicator $i) => $i->weightFor($component) > 0)->values();
+        return $this->memo("for.{$component}", fn () => $this->indicators()->filter(fn (Indicator $i) => $i->weightFor($component) > 0)->values());
     }
 
     /** Bentuk penilaian yang dinilai dosen (bukan peer review) dan memiliki bobot. */
     public function lecturerComponents(): array
     {
-        return collect(AssessmentComponent::lecturerConfig())
+        return $this->memo('lecturerComponents', fn () => collect(AssessmentComponent::lecturerConfig())
             ->keys()
             ->filter(fn ($key) => $this->indicatorsFor($key)->isNotEmpty())
             ->values()
-            ->all();
+            ->all());
     }
 
     public function indicatorValue(Indicator $indicator, string $component, int $score, float $factor = 1.0): float
@@ -73,8 +136,9 @@ class ScoreCalculator
     public function indicatorParts(Indicator $indicator, string $component, int $score, float $factor = 1.0): array
     {
         // Rumus bentuk penilaian ini (diatur admin per periode di halaman Indikator)
-        $f = AssessmentComponent::formulaOf($component);
-        $max = $indicator->maxInterval();
+        $f = $this->formula($component);
+        $this->maxIntervals ??= new \WeakMap;
+        $max = $this->maxIntervals[$indicator] ??= $indicator->maxInterval();
         $level = min($score, $max);
         $ratio = match ($f['divisor']) {
             'level' => AssessmentComponent::levelValue($level) / 100,
@@ -97,7 +161,7 @@ class ScoreCalculator
      */
     public function rawColumns(): Collection
     {
-        return collect(config('capstone.components'))->map(function (array $meta, string $component) {
+        return $this->memo('rawColumns', fn () => collect(config('capstone.components'))->map(function (array $meta, string $component) {
             $indicators = $this->indicatorsFor($component);
             $clos = $this->clos()->whereIn('id', $indicators->pluck('clo_id')->unique());
 
@@ -110,7 +174,7 @@ class ScoreCalculator
                 'oral' => $clos->mapWithKeys(fn (Clo $clo) => [$clo->code => $indicators
                     ->contains(fn (Indicator $i) => $i->clo_id === $clo->id && $i->usesOralFactor($component))])->all(),
             ];
-        })->filter(fn (array $c) => $c['clos'] !== []);
+        })->filter(fn (array $c) => $c['clos'] !== []));
     }
 
     /**
@@ -125,7 +189,7 @@ class ScoreCalculator
     {
         $team->loadMissing(['activeUsers', 'assessments.scores']);
         $columns = $this->rawColumns();
-        $codeOf = fn (int $cloId) => $this->clos()->firstWhere('id', $cloId)?->code;
+        $codeOf = fn (int $cloId) => $this->cloCode($cloId);
 
         $teamComponents = [];
         foreach ($columns->reject(fn ($c) => $c['peer']) as $component => $meta) {
@@ -138,7 +202,7 @@ class ScoreCalculator
             $clos = [];
             foreach ($finals as $assessment) {
                 foreach ($assessment->scores as $score) {
-                    $indicator = $this->indicators()->firstWhere('id', $score->indicator_id);
+                    $indicator = $this->indicatorById($score->indicator_id);
                     if (! $indicator || $indicator->weightFor($component) <= 0) {
                         continue;
                     }
@@ -155,7 +219,7 @@ class ScoreCalculator
         }
 
         $peerComponents = $columns->filter(fn ($c) => $c['peer']);
-        $peer = $peerComponents->isEmpty() ? collect() : PeerReview::query()->where('team_id', $team->id)->get();
+        $peer = $peerComponents->isEmpty() ? collect() : $this->peerReviewsOf($team);
         $members = $team->activeUsers;
         $expected = ($members->count() - 1) * count(config('capstone.peer_aspects'));
 
@@ -196,7 +260,7 @@ class ScoreCalculator
         $members = $team->activeUsers;
 
         if (AssessmentComponent::isPeerKey($component)) {
-            $reviews = PeerReview::query()->where('team_id', $team->id)->get();
+            $reviews = $this->peerReviewsOf($team);
             $expected = ($members->count() - 1) * count(config('capstone.peer_aspects'));
 
             return $members->map(function (User $student) use ($reviews, $expected, $indicators, $component) {
@@ -289,7 +353,7 @@ class ScoreCalculator
             // Dinilai beberapa penilai → poin tiap penilai dirata-rata.
             foreach ($finals as $assessment) {
                 foreach ($assessment->scores as $score) {
-                    $indicator = $this->indicators()->firstWhere('id', $score->indicator_id);
+                    $indicator = $this->indicatorById($score->indicator_id);
                     if (! $indicator) {
                         continue;
                     }
@@ -301,7 +365,7 @@ class ScoreCalculator
         }
 
         $peerIndicators = $this->indicatorsFor('peer_review');
-        $peer = PeerReview::query()->where('team_id', $team->id)->get();
+        $peer = $this->peerReviewsOf($team);
         $members = $team->activeUsers;
 
         $rows = $members->map(function (User $student) use ($teamPoints, $teamCells, $peerIndicators, $peer, $members, &$missing) {
@@ -335,7 +399,7 @@ class ScoreCalculator
                 'clos' => $perClo,
                 // Poin per bentuk penilaian per kode CLO (hanya bentuk penilaian yang sudah lengkap / peer review lengkap)
                 'cells' => collect($cells)->map(fn (array $byClo) => collect($byClo)->mapWithKeys(
-                    fn (float $value, int $cloId) => [$this->clos()->firstWhere('id', $cloId)?->code => round($value, 4)]
+                    fn (float $value, int $cloId) => [$this->cloCode($cloId) => round($value, 4)]
                 )->all())->all(),
                 'total' => $total,
                 'grade' => $this->grade($total),

@@ -39,11 +39,7 @@ class RegisterController extends Controller
         }
 
         // Data master & keanggotaan mengikuti periode (prodi) yang dipilih pendaftar.
-        $team = PeriodContext::using($period, function () use ($registration, $request, $period) {
-            $data = $registration->validate($request, $period);
-
-            return $registration->save($period, $data, $request);
-        });
+        $team = PeriodContext::using($period, fn () => $registration->register($request, $period));
         $registration->submitted($team, $team->leader);
 
         return redirect()->route('register.success')->with('registered', $team->name);

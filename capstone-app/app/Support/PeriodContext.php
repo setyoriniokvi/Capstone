@@ -54,7 +54,26 @@ final class PeriodContext
     {
         $id = self::id();
 
-        return $id ? Period::query()->find($id) : null;
+        return $id ? self::remembered($id) : null;
+    }
+
+    /**
+     * Baris periode berdasarkan id, diingat selama satu request (Period::workspace() & period() dipanggil berkali-kali
+     * per halaman). Dilupakan di awal request dan saat data periode berubah (refresh(true)).
+     */
+    public static function remembered(int $id): ?Period
+    {
+        $key = 'period.row';
+        $cached = app()->bound($key) ? app($key) : null;
+        if ($cached instanceof Period && $cached->id === $id) {
+            return $cached;
+        }
+        $period = Period::query()->find($id);
+        if ($period) {
+            app()->instance($key, $period);
+        }
+
+        return $period;
     }
 
     /**
@@ -149,6 +168,7 @@ final class PeriodContext
         }
         if ($periodsChanged) {
             app()->forgetInstance(self::ACTIVE);
+            app()->forgetInstance('period.row');
         }
         if ($periodsChanged || ! app()->bound(self::SYNCED) || app(self::SYNCED) !== self::id()) {
             self::syncConfig();
@@ -159,6 +179,7 @@ final class PeriodContext
     public static function beginRequest(): void
     {
         app()->forgetInstance(self::ACTIVE);
+        app()->forgetInstance('period.row');
         if ($id = auth()->id()) {
             app()->forgetInstance("period.options.{$id}");
         }

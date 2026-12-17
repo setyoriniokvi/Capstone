@@ -32,14 +32,15 @@
         @if ($teams->isEmpty())
             <x-empty :title="'Belum ada '.strtolower($title)" icon="user-group" />
         @else
-            {{-- Kartu menu utama: tabel pas selebar kartu (table-fixed, teks membungkus), tanpa scroll samping. --}}
+            {{-- Kartu menu utama: tabel pas selebar kartu (table-fixed, teks membungkus), tanpa scroll samping.
+                 Layar < md: hanya kolom Tim (anggota, topik & jenis topik ditampilkan di bawah nama tim) + tombol detail. --}}
             <table class="data-table min-w-0 w-full table-fixed [&_tbody_tr:hover_td]:bg-transparent [&_td]:break-words [&_th]:whitespace-normal">
                     <colgroup>
-                        <col class="w-[16%]"><col class="w-[26%]"><col class="w-[30%]"><col class="w-[12%]"><col class="w-[16%]">
+                        <col class="md:w-[16%]"><col class="max-md:hidden md:w-[26%]"><col class="max-md:hidden md:w-[30%]"><col class="max-md:hidden md:w-[12%]"><col class="w-[6.5rem] md:w-[16%]">
                     </colgroup>
                     <thead>
                         <tr class="[&>th]:border-b [&>th]:border-rule [&>th]:py-4 [&>th]:text-base [&>th]:font-semibold [&>th]:text-ink">
-                            <th>Tim</th><th>Anggota</th><th>Topik</th><th>Jenis Topik</th><th><span class="sr-only">Aksi</span></th>
+                            <th>Tim</th><th class="max-md:hidden">Anggota</th><th class="max-md:hidden">Topik</th><th class="max-md:hidden">Jenis Topik</th><th><span class="sr-only">Aksi</span></th>
                         </tr>
                     </thead>
                     <tbody data-sort-list>
@@ -48,8 +49,20 @@
                             <tr x-data="registrationForm" data-open="{{ $openTeam === $team->id ? 'true' : 'false' }}" data-reveal="true"
                                 data-filter-item data-search="{{ $teamSearch }}" data-filter-jenis="{{ $team->finalTopic?->source }}"
                                 data-sort-item data-sort-tim="{{ $team->name }}" data-sort-terbaru="{{ $team->created_at?->timestamp }}" data-sort-kategori="{{ $team->finalTopic ? ($jenisLabel[$team->finalTopic->source] ?? $team->finalTopic->source) : '' }}" class="[&>td]:py-4 [&>td]:align-top">
-                                <td class="font-semibold text-ink">{{ $team->name }}</td>
                                 <td>
+                                    <p class="font-semibold text-ink">{{ $team->name }}</p>
+                                    {{-- Layar < md: isi kolom yang disembunyikan --}}
+                                    <div class="mt-2 space-y-2 md:hidden">
+                                        <ul class="space-y-1">
+                                            @foreach ($team->members as $member)
+                                                <li class="text-sm text-ink">{{ $member->user->name }} @if ($member->is_leader)<span class="inline-block whitespace-nowrap rounded-md bg-brand-tint px-1.5 py-0.5 text-caption font-medium text-brand-deep">Ketua</span>@endif</li>
+                                            @endforeach
+                                        </ul>
+                                        <p class="text-sm {{ $team->finalTopic ? 'text-ink' : 'text-muted' }}">{{ $team->finalTopic?->title ?? 'Topik belum ditetapkan' }}</p>
+                                        @if ($team->finalTopic)<span class="inline-block rounded border border-rule bg-sunken px-1.5 py-0.5 text-caption font-medium text-muted">{{ $jenisLabel[$team->finalTopic->source] ?? ucfirst($team->finalTopic->source) }}</span>@endif
+                                    </div>
+                                </td>
+                                <td class="max-md:hidden">
                                     <ul class="space-y-1">
                                         @foreach ($team->members as $member)
                                             <li class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
@@ -59,10 +72,10 @@
                                         @endforeach
                                     </ul>
                                 </td>
-                                <td class="{{ $team->finalTopic ? 'text-ink' : 'text-muted' }}">{{ $team->finalTopic?->title ?? 'Belum ditetapkan' }}</td>
-                                <td>
+                                <td class="max-md:hidden {{ $team->finalTopic ? 'text-ink' : 'text-muted' }}">{{ $team->finalTopic?->title ?? 'Belum ditetapkan' }}</td>
+                                <td class="max-md:hidden">
                                     @if ($team->finalTopic)
-                                        <span class="inline-block whitespace-nowrap rounded border border-rule bg-sunken px-1.5 py-0.5 text-caption font-medium text-muted">{{ $jenisLabel[$team->finalTopic->source] ?? ucfirst($team->finalTopic->source) }}</span>
+                                        <span class="inline-block rounded border border-rule bg-sunken px-1.5 py-0.5 text-caption font-medium text-muted">{{ $jenisLabel[$team->finalTopic->source] ?? ucfirst($team->finalTopic->source) }}</span>
                                     @else
                                         <span class="text-muted">—</span>
                                     @endif

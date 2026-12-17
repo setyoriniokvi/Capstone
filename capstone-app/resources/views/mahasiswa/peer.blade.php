@@ -31,9 +31,9 @@
                         $mine = old('reviewee_id') == $mate->id;
                     @endphp
                     <li x-data="registrationForm" data-open="{{ $mine && $errors->any() ? 'true' : 'false' }}" class="px-5 py-4 sm:px-6">
-                        {{-- Layar ≥ sm: tiga kolom sama lebar kiri/kanan sehingga status tepat di tengah baris --}}
+                        {{-- Layar < sm: nama sebaris penuh, status & tombol di baris bawahnya. Layar ≥ sm: tiga kolom sama lebar kiri/kanan sehingga status tepat di tengah baris --}}
                         <div class="flex flex-wrap items-center gap-3 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-                            <div class="flex min-w-0 flex-1 items-center gap-3">
+                            <div class="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
                                 <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-sm font-semibold text-brand-deep" aria-hidden="true">{{ $mate->initials() }}</span>
                                 <div class="min-w-0">
                                     <p class="font-semibold text-ink">{{ $mate->name }}</p>
@@ -41,7 +41,7 @@
                                 </div>
                             </div>
                             <x-badge class="justify-self-center" :status="$isDone ? 'diterima' : 'menunggu'" :label="$isDone ? 'Dinilai' : 'Belum Dinilai'" />
-                            <div class="flex justify-end">
+                            <div class="ml-auto flex justify-end">
                                 <button type="button" class="btn btn-secondary btn-sm" @click="toggle" :aria-expanded="expanded" aria-controls="nilai-{{ $mate->id }}">
                                     {{ $isDone ? 'Ubah nilai' : 'Nilai' }}
                                 </button>

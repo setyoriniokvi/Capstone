@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * F3 / F4 — impor Excel/CSV dengan pratinjau validasi per baris: dosen, mahasiswa, tim, serta data master penilaian
- * (CLO, indikator, rubrik dokumen — App\Services\Import\MasterImportService).
+ * (CLO, indikator, rubrik dokumen / lisan / peer review — App\Services\Import\MasterImportService).
  */
 class ImportController extends Controller
 {
@@ -28,6 +28,7 @@ class ImportController extends Controller
     private const ROUTES = [
         'dosen' => 'admin.lecturers.index', 'mahasiswa' => 'admin.students.index', 'tim' => 'admin.teams.index',
         'clo' => 'admin.clos.index', 'indikator' => 'admin.indicators.index', 'rubrik' => 'admin.rubrics.index',
+        'lisan' => 'admin.oral.index', 'peer' => 'admin.peer-rubric.index',
     ];
 
     public function template(string $type): StreamedResponse

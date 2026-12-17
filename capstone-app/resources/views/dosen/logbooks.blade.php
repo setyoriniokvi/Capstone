@@ -54,20 +54,29 @@
                     </button>
                 </form>
                 <table class="data-table min-w-0 w-full table-fixed border-t border-rule {{ $cells }} [&_tbody_tr:hover_td]:bg-transparent" @change="pick">
-                    <colgroup><col class="w-[6%]"><col class="w-[16%]"><col class="w-[7%]"><col class="w-[13%]"><col class="w-[29%]"><col class="w-[13%]"><col class="w-[16%]"></colgroup>
+                    {{-- Layar < md: kolom Sesi, Tanggal, Catatan, Waktu pengajuan disembunyikan; isinya tampil di bawah nama tim --}}
+                    <colgroup><col class="w-[3.25rem] md:w-[6%]"><col class="md:w-[16%]"><col class="max-md:hidden md:w-[7%]"><col class="max-md:hidden md:w-[13%]"><col class="max-md:hidden md:w-[29%]"><col class="max-md:hidden md:w-[13%]"><col class="w-[7rem] md:w-[16%]"></colgroup>
                     <thead class="{{ $greenHead }}"><tr>
                         <th><input type="checkbox" class="checkbox" data-select-all :checked="allSelected" aria-label="Pilih semua log yang tampil"></th>
-                        <th>Nama tim</th><th class="text-center">Sesi</th><th>Tanggal</th><th>Catatan bimbingan</th><th>Waktu pengajuan</th><th class="text-center">Aksi</th>
+                        <th>Nama tim</th><th class="max-md:hidden text-center">Sesi</th><th class="max-md:hidden">Tanggal</th><th class="max-md:hidden">Catatan bimbingan</th><th class="max-md:hidden">Waktu pengajuan</th><th class="text-center">Aksi</th>
                     </tr></thead>
                     <tbody data-sort-list>
                         @foreach ($pending as $log)
                             <tr x-data="disclosure" data-team="{{ $log->team_id }}" data-sort-item data-sort-terbaru="{{ $log->updated_at?->timestamp }}" data-sort-nama="{{ $log->team->name }}" data-sort-sesi="{{ $log->session_no }}" class="[&>td]:py-4 [&>td]:align-top">
                                 <td class="!align-middle"><input type="checkbox" class="checkbox" form="setujui-terpilih" name="logbooks[]" value="{{ $log->id }}" data-select-row aria-label="Pilih log sesi {{ $log->session_no }} {{ $log->team->name }}"></td>
-                                <td class="font-semibold text-ink">{{ $log->team->name }}</td>
-                                <td class="text-center tabular text-ink">{{ $log->session_no }}</td>
-                                <td class="text-sm text-ink">{{ $log->session_date->translatedFormat('j M Y') }}</td>
-                                <td class="whitespace-pre-line text-sm text-ink">{{ $log->activity }}@if ($log->notes)<span class="mt-1.5 block text-caption text-muted"><span class="font-medium">Notes:</span> {!! \App\Support\Format::linkify($log->notes) !!}</span>@endif @if ($log->histories->where('event', 'revisi')->count())<span class="mt-1 block text-caption text-muted">Sudah {{ $log->histories->where('event', 'revisi')->count() }}× ditolak sebelumnya.</span>@endif</td>
-                                <td class="text-sm text-ink">{{ $log->updated_at->translatedFormat('j M Y, H:i') }}</td>
+                                <td>
+                                    <p class="font-semibold text-ink">{{ $log->team->name }}</p>
+                                    <div class="mt-1.5 space-y-1.5 text-sm md:hidden">
+                                        <p class="text-muted">Sesi <span class="tabular font-medium text-ink">{{ $log->session_no }}</span> · {{ $log->session_date->translatedFormat('j M Y') }}</p>
+                                        <p class="whitespace-pre-line text-ink">{{ $log->activity }}</p>
+                                        @if ($log->notes)<p class="text-caption text-muted"><span class="font-medium">Notes:</span> {!! \App\Support\Format::linkify($log->notes) !!}</p>@endif
+                                        <p class="text-caption text-muted">Diajukan {{ $log->updated_at->translatedFormat('j M Y, H:i') }}</p>
+                                    </div>
+                                </td>
+                                <td class="max-md:hidden text-center tabular text-ink">{{ $log->session_no }}</td>
+                                <td class="max-md:hidden text-sm text-ink">{{ $log->session_date->translatedFormat('j M Y') }}</td>
+                                <td class="max-md:hidden whitespace-pre-line text-sm text-ink">{{ $log->activity }}@if ($log->notes)<span class="mt-1.5 block text-caption text-muted"><span class="font-medium">Notes:</span> {!! \App\Support\Format::linkify($log->notes) !!}</span>@endif @if ($log->histories->where('event', 'revisi')->count())<span class="mt-1 block text-caption text-muted">Sudah {{ $log->histories->where('event', 'revisi')->count() }}× ditolak sebelumnya.</span>@endif</td>
+                                <td class="max-md:hidden text-sm text-ink">{{ $log->updated_at->translatedFormat('j M Y, H:i') }}</td>
                                 <td class="!align-middle">
                                     <div class="mx-auto flex max-w-[8rem] flex-col gap-2">
                                         <form method="POST" action="{{ route('dosen.logbooks.review', $log) }}" data-confirm="Setujui log sesi {{ $log->session_no }} {{ $log->team->name }}?" data-confirm-label="Setujui" data-confirm-tone="positive">

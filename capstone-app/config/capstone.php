@@ -173,6 +173,19 @@ return [
     // DATA DEMO — tampilkan daftar akun dummy di halaman login. Matikan (DEV_LOGIN=false) saat implementasi riil.
     'dev_login' => (bool) env('DEV_LOGIN', false),
 
+    // Animasi bulatan hijau melayang di halaman login (nonaktif bawaan).
+    'login_orbs' => (bool) env('LOGIN_ORBS', false),
+
+    // Verifikasi dua langkah (kode OTP via email) untuk login dosen & mahasiswa; admin tanpa OTP.
+    // Matikan hanya untuk pengembangan lokal (akun demo memakai alamat email yang bukan milik Anda).
+    'login_otp' => (bool) env('LOGIN_OTP', true),
+    // Opsional (mis. saat demo): hanya email di daftar ini (dipisah koma) yang wajib OTP; kosong = semua dosen & mahasiswa.
+    'login_otp_only' => array_values(array_filter(array_map(fn ($e) => strtolower(trim($e)), explode(',', (string) env('LOGIN_OTP_ONLY', ''))))),
+
+    // Hosting tanpa queue worker permanen (shared hosting, mis. Hostinger): cron "schedule:run" tiap menit juga
+    // memproses antrean (sinkronisasi Google Drive). Biarkan false bila sudah ada worker (Supervisor / systemd).
+    'queue_via_scheduler' => (bool) env('QUEUE_VIA_SCHEDULER', false),
+
     // Password awal akun dosen hasil impor; dosen menggantinya sendiri lewat menu profil → Ganti Password.
     'lecturer_default_password' => env('LECTURER_DEFAULT_PASSWORD', '12345678'),
 

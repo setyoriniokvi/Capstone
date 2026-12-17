@@ -28,6 +28,14 @@
                 @elseif ($connection)
                     <p class="text-sm font-medium text-ink">{{ $connection['email'] ?? 'akun Google' }}</p>
                     @if ($connection['connected_at'])<p class="text-sm text-muted">terakhir dihubungkan {{ $connection['connected_at']->translatedFormat('j F Y') }}</p>@endif
+                    @if ($connection['expired_at'])
+                        {{-- Google menolak token: sinkronisasi & membuka dokumen yang sudah di Drive gagal sampai dihubungkan ulang --}}
+                        <p class="mt-2 rounded-lg border border-bad-line bg-bad-tint px-3 py-2 text-sm text-bad-ink" role="alert">
+                            <span class="font-medium">Koneksi kedaluwarsa sejak {{ $connection['expired_at']->translatedFormat('j F Y H:i') }}.</span>
+                            Dokumen yang sudah dipindah ke Google Drive tidak bisa dibuka dan sinkronisasi gagal. Klik Hubungkan ulang.
+                            Bila berulang tiap ±7 hari, ubah status aplikasi OAuth di Google Cloud Console dari "Testing" ke "In production".
+                        </p>
+                    @endif
                 @else
                     <p class="text-sm text-warn-ink">Belum ada akun Google yang terhubung.</p>
                 @endif
@@ -50,7 +58,7 @@
                     </form>
                 @endif
                 @if ($oauth->configured())
-                    <a href="{{ route('admin.drive.connect') }}" class="btn {{ $connection ? 'btn-secondary' : 'btn-primary' }}"><x-heroicon-o-link class="h-5 w-5" />{{ $connection ? 'Hubungkan ulang' : 'Hubungkan akun Google' }}</a>
+                    <a href="{{ route('admin.drive.connect') }}" class="btn {{ $connection && ! $connection['expired_at'] ? 'btn-secondary' : 'btn-primary' }}"><x-heroicon-o-link class="h-5 w-5" />{{ $connection ? 'Hubungkan ulang' : 'Hubungkan akun Google' }}</a>
                 @else
                     <button type="button" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" disabled title="Isi Client ID & Client Secret di bawah ini"><x-heroicon-o-link class="h-5 w-5" />Hubungkan akun Google</button>
                 @endif

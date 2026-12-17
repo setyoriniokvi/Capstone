@@ -16,13 +16,19 @@
         @else
             <div class="flex justify-end border-b border-rule px-5 py-3 sm:px-6"><x-sort-by id="urut-topik-saya" default="topik" :options="['topik' => 'Topik Saya', 'kategori' => 'Kategori (Ketersediaan)']" /></div>
             <table class="data-table min-w-0 w-full {{ $cells }} [&_tbody_tr:hover_td]:bg-transparent">
-                <thead><tr><th>Topik Saya</th><th>Peminatan</th><th class="whitespace-nowrap !text-center">Tim / kuota</th><th><span class="sr-only">Pengajuan</span></th></tr></thead>
+                {{-- Layar < md: kolom Peminatan disembunyikan; chip peminatan tampil di bawah judul topik --}}
+                <thead><tr><th>Topik Saya</th><th class="max-md:hidden">Peminatan</th><th class="whitespace-nowrap !text-center">Tim / kuota</th><th><span class="sr-only">Pengajuan</span></th></tr></thead>
                 <tbody data-sort-list>
                     @foreach ($topics as $topic)
                         @php $remaining = max(0, $topic->quota - $topic->accepted_count); @endphp
                         <tr data-sort-item data-sort-topik="{{ $topic->title }}" data-sort-kategori="{{ $remaining ? 'Sisa' : 'Penuh' }}" class="[&>td]:py-4">
-                            <td class="font-semibold leading-snug text-ink">{{ $topic->title }}</td>
                             <td>
+                                <p class="font-semibold leading-snug text-ink">{{ $topic->title }}</p>
+                                @if (filled($topic->specializations))
+                                    <ul class="mt-2 flex flex-wrap gap-1.5 md:hidden">@foreach ($topic->specializations as $spec)<li class="{{ $chip }}">{{ $spec }}</li>@endforeach</ul>
+                                @endif
+                            </td>
+                            <td class="max-md:hidden">
                                 @if (filled($topic->specializations))
                                     <ul class="flex flex-wrap gap-1.5">@foreach ($topic->specializations as $spec)<li class="{{ $chip }}">{{ $spec }}</li>@endforeach</ul>
                                 @else
@@ -36,8 +42,9 @@
                                 </p>
                             </td>
                             <td class="w-px whitespace-nowrap text-right">
+                                {{-- Layar < sm: cukup "Lihat" agar tombol muat --}}
                                 <a href="{{ route('dosen.applications.show', $topic) }}" class="btn btn-secondary btn-sm">
-                                    Lihat Pengajuan
+                                    Lihat<span class="max-sm:hidden"> Pengajuan</span>
                                     @if ($topic->pending_count)<span class="rounded-full bg-bad-ink px-2 text-caption font-semibold leading-5 text-white tabular" title="{{ $topic->pending_count }} pengajuan menunggu keputusan">{{ $topic->pending_count }}</span>@endif
                                     <span class="sr-only"> {{ $topic->title }}</span>
                                 </a>

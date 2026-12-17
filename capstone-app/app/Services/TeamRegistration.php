@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Notifications\AccountActivation;
 use App\Notifications\SystemNotice;
 use App\Notifications\TeamRegistrationDecision;
+use App\Support\MailSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -176,6 +177,23 @@ class TeamRegistration
         return ['name' => $data['name'], 'people' => $people->values()];
     }
 
+    /**
+     * Validasi + simpan dalam satu transaksi yang mengunci baris periode: registrasi bersamaan di periode yang sama
+     * diproses bergantian, sehingga cek "sudah tergabung di tim lain" dan "nama tim sudah dipakai" tidak dapat
+     * dilewati oleh dua permintaan yang datang hampir bersamaan (satu mahasiswa di dua tim / nama tim ganda).
+     */
+    public function register(Request $request, Period $period, ?User $leader = null): Team
+    {
+        return DB::transaction(function () use ($request, $period, $leader) {
+            Period::query()->whereKey($period->id)->lockForUpdate()->first();
+            if ($leader && $leader->teamFor($period)) {
+                throw ValidationException::withMessages(['team' => 'Anda sudah tergabung dalam tim pada periode ini.']);
+            }
+
+            return $this->save($period, $this->validate($request, $period, $leader), $request);
+        });
+    }
+
     /** Simpan akun ketua & anggota, tim baru (status menunggu), dan lampiran KHS. */
     public function save(Period $period, array $data, Request $request): Team
     {
@@ -265,6 +283,8 @@ class TeamRegistration
      */
     public function notifyDecision(Team $team, bool $approved, ?string $notes): array
     {
+        MailSettings::apply($team->period_id);
+
         return $this->mail($team->activeUsers()->get(), fn () => new TeamRegistrationDecision($team, $approved, $notes));
     }
 
@@ -272,6 +292,8 @@ class TeamRegistration
     public function resendActivation(Team $team): array
     {
         $pending = $team->activeUsers()->get()->filter(fn (User $u) => $u->awaitingActivation());
+
+        MailSettings::apply($team->period_id);
 
         return $this->mail($pending, fn () => new AccountActivation($team));
     }

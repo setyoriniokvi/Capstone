@@ -17,6 +17,7 @@
     $icon = ['ok' => 'check-circle', 'warn' => 'clock', 'bad' => 'x-circle', 'neutral' => 'minus-circle'][$tone];
     $text = $label ?? \Illuminate\Support\Str::of($status)->replace('_', ' ')->ucfirst();
 @endphp
-<span {{ $attributes->merge(['class' => "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-caption font-medium {$classes}"]) }}>
-    <x-dynamic-component :component="'heroicon-m-'.$icon" class="h-4 w-4 shrink-0" aria-hidden="true" />{{ $text }}
+{{-- Label panjang turun baris di dalam badge (tidak keluar dari kolom / kartu); ikon tetap di baris pertama. --}}
+<span {{ $attributes->merge(['class' => "inline-flex max-w-full items-start gap-1.5 rounded-md px-2 py-0.5 text-left text-caption font-medium {$classes}"]) }}>
+    <x-dynamic-component :component="'heroicon-m-'.$icon" class="mt-px h-4 w-4 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ $text }}</span>
 </span>

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Reminders\FonnteClient;
 use App\Services\Reminders\ReminderSender;
 use App\Services\ReminderService;
+use App\Support\MailSettings;
 use App\Support\PeriodContext;
 use App\Support\Sorting;
 use Illuminate\Http\RedirectResponse;
@@ -139,6 +140,7 @@ class ReminderController extends Controller
         }
         if (filled($data['test_email'] ?? null)) {
             try {
+                MailSettings::apply(Period::workspace());
                 Mail::raw($data['test_message'], fn ($mail) => $mail->to($data['test_email'])->subject('[Capstone] Uji reminder'));
                 $sent[] = "email {$data['test_email']}";
             } catch (Throwable $e) {

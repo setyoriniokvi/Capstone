@@ -65,15 +65,18 @@ class LecturerRoleMenuTest extends TestCase
         }
     }
 
-    public function test_lecturer_without_role_sees_only_topic_menus(): void
+    public function test_lecturer_without_role_sees_topic_menus_and_assessment_page_for_igadis_export(): void
     {
         $lecturer = $this->lecturerWith('SMH', false, false);
         $this->assertSame([], $lecturer->lecturerRoles());
 
+        // Tanpa peran: tanpa menu tim & approval bimbingan; Penilaian tetap ada (tombol Ekspor iGadis per kelas)
         $this->actingAs($lecturer)->get(route('dosen.dashboard'))->assertOk()
             ->assertSee('Topik Dosen')->assertSee('Approval Pengajuan Topik')
             ->assertDontSee('Tim Bimbingan')->assertDontSee('Tim Uji')->assertDontSee('Approval Bimbingan')
-            ->assertDontSee(route('dosen.assessments.index'), false);
+            ->assertSee(route('dosen.assessments.index'), false);
+        $this->actingAs($lecturer)->get(route('dosen.assessments.index'))->assertOk()
+            ->assertSee('Belum ada tim untuk dinilai')->assertSee('Ekspor iGadis')->assertDontSee('Penyesuaian Nilai');
     }
 
     public function test_plotting_as_examiner_reveals_examiner_menu(): void

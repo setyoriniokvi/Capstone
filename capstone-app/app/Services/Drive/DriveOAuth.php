@@ -91,12 +91,21 @@ class DriveOAuth
         return $email ?? 'akun Google';
     }
 
-    /** @return array{email: ?string, connected_at: ?Carbon}|null */
+    /**
+     * expired_at terisi bila Google menolak refresh token (invalid_grant: dicabut, password akun diganti, atau
+     * kedaluwarsa — aplikasi OAuth berstatus "Testing" di Google Cloud hanya memberi refresh token 7 hari).
+     *
+     * @return array{email: ?string, connected_at: ?Carbon, expired_at: ?Carbon}|null
+     */
     public function status(): ?array
     {
         $data = $this->read();
 
-        return $data ? ['email' => $data['email'] ?? null, 'connected_at' => isset($data['connected_at']) ? Carbon::parse($data['connected_at']) : null] : null;
+        return $data ? [
+            'email' => $data['email'] ?? null,
+            'connected_at' => isset($data['connected_at']) ? Carbon::parse($data['connected_at']) : null,
+            'expired_at' => isset($data['expired_at']) ? Carbon::parse($data['expired_at']) : null,
+        ] : null;
     }
 
     /** Access token dari refresh token (di-cache sampai mendekati kedaluwarsa). */
@@ -114,6 +123,12 @@ class DriveOAuth
             'grant_type' => 'refresh_token',
         ]);
         if ($response->json('error') === 'invalid_grant') {
+            // Ditandai agar kartu Koneksi Google Drive menampilkan "kedaluwarsa" (bukan tetap tampak terhubung).
+            // Menghubungkan ulang menulis data baru tanpa tanda ini.
+            $data = $this->read() ?? [];
+            if (! isset($data['expired_at'])) {
+                $this->write($data + ['expired_at' => now()->toIso8601String()]);
+            }
             throw new RuntimeException('Koneksi Google Drive kedaluwarsa atau dicabut. Hubungkan ulang akun di menu Konfigurasi.');
         }
 

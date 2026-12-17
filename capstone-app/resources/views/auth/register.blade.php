@@ -16,13 +16,9 @@
         <div class="register-hero__photo" aria-hidden="true"></div>
         <header class="register-hero__bar">
             <div class="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-                <div class="flex min-w-0 items-center gap-3">
-                    <img src="{{ Vite::asset('resources/images/telu-horizontal-white.png') }}" alt="Telkom University" width="91" height="32" class="h-8 w-auto">
-                    <span class="h-7 w-px bg-white/40" aria-hidden="true"></span>
-                    <img src="{{ Vite::asset('resources/images/fri-horizontal-white.png') }}" alt="Fakultas Rekayasa Industri" width="143" height="32" class="h-8 w-auto">
-                </div>
+                <x-brand-logos white class="min-w-0 gap-2.5 sm:gap-3" height="h-7 sm:h-8" />
                 <div class="flex shrink-0 items-center gap-3">
-                    <span class="hidden text-sm text-white/85 xs:inline">Sudah punya akun?</span>
+                    <span class="hidden text-sm text-white/85 sm:inline">Sudah punya akun?</span>
                     <a href="{{ route('login') }}" class="btn btn-primary btn-sm">Masuk</a>
                 </div>
             </div>
@@ -36,7 +32,7 @@
 
         {{-- Kartu alur: ilustrasi di kiri (layar ≥ sm; di HP di atas, lebih kecil), langkah-langkah di kanan --}}
         <section class="register-hero__card relative flex flex-col items-center gap-4 rounded-lg border border-rule bg-surface px-5 py-4 sm:flex-row sm:gap-6" aria-labelledby="alur-judul">
-            <img src="{{ Vite::asset('resources/images/register-illustration.png') }}" alt="" aria-hidden="true" width="640" height="640"
+            <img src="{{ Vite::asset('resources/images/register-illustration.webp') }}" alt="" aria-hidden="true" width="640" height="640" decoding="async"
                  class="w-40 shrink-0 mix-blend-multiply sm:w-48">
             <div class="min-w-0 flex-1">
             <h2 id="alur-judul" class="font-semibold text-ink">Alur Registrasi Tim</h2>

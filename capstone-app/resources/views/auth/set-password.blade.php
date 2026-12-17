@@ -10,11 +10,7 @@
 <body class="bg-sunken">
     <main class="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
         <div class="panel p-6 sm:p-8">
-            <div class="flex items-center gap-3">
-                <img src="{{ Vite::asset('resources/images/telu-horizontal.png') }}" alt="Telkom University" width="91" height="32" class="h-8 w-auto">
-                <span class="h-7 w-px bg-rule-strong" aria-hidden="true"></span>
-                <img src="{{ Vite::asset('resources/images/fri-horizontal.png') }}" alt="Fakultas Rekayasa Industri" width="142" height="32" class="h-8 w-auto">
-            </div>
+            <x-brand-logos height="h-8" />
             <h1 class="mt-6 text-2xl font-bold tracking-tight text-ink">Atur password Anda</h1>
             <p class="mt-2 text-sm text-muted">Tim Anda sudah diterima admin. Buat password untuk masuk ke Capstone.</p>
 

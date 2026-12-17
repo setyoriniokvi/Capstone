@@ -10,6 +10,7 @@ use App\Models\AssessmentWindow;
 use App\Models\OralRubricLevel;
 use App\Models\Period;
 use App\Models\Team;
+use App\Services\RecapExporter;
 use App\Services\ReminderService;
 use App\Services\ScoreCalculator;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -32,7 +33,7 @@ use Illuminate\View\View;
  */
 class AssessmentController extends Controller
 {
-    public function index(Request $request, ReminderService $reminders, ScoreCalculator $calculator): View
+    public function index(Request $request, ReminderService $reminders, ScoreCalculator $calculator, RecapExporter $exporter): View
     {
         $period = Period::active();
         $rows = $period ? $reminders->incompleteAssessments($period, $request->user()->id) : collect();
@@ -71,6 +72,8 @@ class AssessmentController extends Controller
             // Tim pada tab aktif: belum lengkap dulu, lalu urut nama
             'rows' => $rows->where('component', $active)->sortBy(fn ($r) => [$r['done'], mb_strtolower($r['team']->name)])->values(),
             'window' => $period && $active ? $period->assessmentWindows()->where('component', $active)->first() : null,
+            // Popup Ekspor iGadis: kelas mahasiswa tim diterima periode aktif
+            'igadisClasses' => $exporter->classes($period),
         ]);
     }
 

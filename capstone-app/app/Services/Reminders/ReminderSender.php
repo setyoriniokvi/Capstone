@@ -4,6 +4,7 @@ namespace App\Services\Reminders;
 
 use App\Models\ReminderDispatch;
 use App\Services\ReminderService;
+use App\Support\MailSettings;
 use App\Support\PeriodContext;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -39,6 +40,7 @@ class ReminderSender
                     // Token Fonnte milik periode reminder (menu Konfigurasi)
                     PeriodContext::using($dispatch->period_id, fn () => $this->fonnte->send($item['recipient'], $item['message']));
                 } else {
+                    MailSettings::apply($dispatch->period_id); // SMTP periode reminder (menu Konfigurasi)
                     Mail::raw($item['message'], fn ($mail) => $mail->to($item['recipient'])->subject($item['subject']));
                 }
                 $this->reminders->report($dispatch, true);

@@ -45,13 +45,17 @@
                 $hasAssessment = $weekItems->contains('assessment', true);
                 $weekStart = $period->starts_on->copy()->addDays(($w - 1) * 7);
                 $weekEnd = $weekStart->copy()->addDays(6);
-                // Tooltip di tepi kiri/kanan diratakan ke sisi kolom agar tidak keluar kartu.
-                $tipAlign = $w <= 3 ? 'left-0' : ($w > $weeks - 3 ? 'right-0' : 'left-1/2 -translate-x-1/2');
+                // Tooltip diratakan ke sisi kolom agar tidak keluar kartu/layar: layar < sm separuh kiri rata kiri, separuh kanan
+                // rata kanan; layar ≥ sm hanya 3 minggu tepi yang diratakan, sisanya di tengah kolom.
+                $tipAlign = $w <= $weeks / 2 ? 'left-0' : 'right-0';
+                if ($w > 3 && $w <= $weeks - 3) {
+                    $tipAlign .= ' sm:left-1/2 sm:right-auto sm:-translate-x-1/2';
+                }
             @endphp
             <li class="group relative flex flex-col items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand" tabindex="0" aria-describedby="week-tip-{{ $period->id }}-{{ $w }}" @if ($isNow) aria-current="step" @endif>
                 {{-- Tooltip hover/fokus: aktivitas & deadline minggu ini dari milestone isian admin. --}}
                 <div id="week-tip-{{ $period->id }}-{{ $w }}" role="tooltip"
-                     class="pointer-events-none invisible absolute bottom-full z-20 mb-2 w-56 rounded-md border border-rule bg-surface p-3 text-left opacity-0 shadow-panel transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100 {{ $tipAlign }}">
+                     class="pointer-events-none invisible absolute bottom-full z-20 mb-2 w-48 sm:w-56 rounded-md border border-rule bg-surface p-3 text-left opacity-0 shadow-panel transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100 {{ $tipAlign }}">
                     <p class="text-sm font-semibold text-ink">Minggu {{ $w }}</p>
                     <p class="tabular text-caption text-muted">{{ $weekStart->translatedFormat('j M') }} – {{ $weekEnd->translatedFormat('j M Y') }}</p>
                     @if ($hasMilestone)
@@ -80,7 +84,7 @@
                     @endif
 
                     @if ($isNow)
-                        <span class="relative grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand p-[3px] ring-4 ring-brand-tint sm:h-9 sm:w-9">
+                        <span class="relative grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand p-[2px] ring-2 ring-brand-tint sm:h-9 sm:w-9 sm:p-[3px] sm:ring-4">
                             <span class="grid h-full w-full place-items-center rounded-full bg-white">
                                 <img src="{{ Vite::asset('resources/images/telu-mark.png') }}" alt="" class="h-[70%] w-[70%] object-contain" width="64" height="64">
                             </span>

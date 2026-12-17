@@ -102,7 +102,8 @@ class Navigation
 
     /**
      * Dosen: menu mengikuti perannya di periode yang dibuka. Pembimbing saja → tanpa Tim Uji; penguji saja → tanpa
-     * Tim Bimbingan & Approval Bimbingan; belum pembimbing/penguji → tanpa menu tim, approval bimbingan, dan penilaian.
+     * Tim Bimbingan & Approval Bimbingan; belum pembimbing/penguji → tanpa menu tim dan approval bimbingan. Penilaian
+     * tampil untuk semua dosen (tombol Ekspor iGadis per kelas ada di sana).
      */
     private static function lecturer(User $user): array
     {
@@ -118,9 +119,7 @@ class Navigation
                 $supervises ? self::item('Tim Bimbingan', 'dosen.teams.supervised', 'user-group', 'dosen.teams.supervised') : null,
                 $examines ? self::item('Tim Uji', 'dosen.teams.examined', 'academic-cap', 'dosen.teams.examined') : null,
                 $supervises ? self::item('Approval Bimbingan', 'dosen.logbooks.index', 'clipboard-document-check', 'dosen.logbooks.*') : null,
-                $roles ? self::item('Penilaian', 'dosen.assessments.index', 'pencil-square', ['dosen.assessments.*', 'dosen.adjustments.*']) : null,
-                // Dosen kelas: rekap & ekspor iGadis per kelas mahasiswa (semua kelas dapat dipilih)
-                $user->lecturerProfile?->is_class_lecturer ? self::item('Rekap Nilai Kelas', 'dosen.recap.index', 'table-cells', 'dosen.recap.*') : null,
+                self::item('Penilaian', 'dosen.assessments.index', 'pencil-square', ['dosen.assessments.*', 'dosen.adjustments.*', 'dosen.recap.*']),
             ]))],
             ['label' => 'Informasi', 'items' => [
                 self::item('File Pendukung', 'files.index', 'folder', 'files.*'),

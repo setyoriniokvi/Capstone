@@ -129,15 +129,15 @@ class ProdiAdminTest extends TestCase
     public function test_master_data_belongs_to_each_period(): void
     {
         $demo = Period::active();
+        // Halaman Periode baru tanpa pilihan sumber; master_source lama dari formulir diabaikan
+        $this->actingAs($this->faculty())->get(route('admin.periods.create'))->assertOk()
+            ->assertDontSee('Salin data master dari')->assertDontSee('name="master_source"', false)->assertSee('data master bawaan');
         $copy = $this->createPeriod('Salinan Demo', ['master_source' => $demo->id]);
-        $blank = $this->createPeriod('Dari Bawaan');
 
-        // Periode baru menyalin data master (CLO, indikator, dosen) dari sumbernya
-        $this->assertSame(Clo::inPeriod($demo)->count(), Clo::inPeriod($copy)->count());
-        $this->assertSame(Indicator::inPeriod($demo)->count(), Indicator::inPeriod($copy)->count());
-        $this->assertSame(Clo::inPeriod(null)->count(), Clo::inPeriod($blank)->count());
-        $this->assertSame($demo->members()->where('role', 'dosen')->count(), $copy->members()->where('role', 'dosen')->count());
-        $this->assertSame(0, $blank->members()->count());
+        // Periode baru selalu mulai dari data master bawaan (CLO, indikator), tanpa daftar dosen periode lain
+        $this->assertSame(Clo::inPeriod(null)->count(), Clo::inPeriod($copy)->count());
+        $this->assertSame(Indicator::inPeriod(null)->count(), Indicator::inPeriod($copy)->count());
+        $this->assertSame(0, $copy->members()->count());
 
         // Perubahan di satu periode tidak memengaruhi periode lain
         $admin = $this->faculty();
@@ -148,15 +148,15 @@ class ProdiAdminTest extends TestCase
         $this->actingAs($admin)->withSession([Period::WORKSPACE_KEY => $demo->id])->get(route('admin.clos.index'))->assertOk()->assertDontSee('Khusus salinan');
         $this->actingAs($admin)->withSession([Period::WORKSPACE_KEY => $copy->id])->get(route('admin.clos.index'))->assertOk()->assertSee('Khusus salinan');
 
-        // Daftar dosen & status aktif per periode
+        // Daftar dosen per periode: periode baru kosong → admin menambahkan dosen; status aktif per periode
         $lecturer = User::query()->where('email', 'dosen@gmail.com')->first();
+        $this->actingAs($admin)->withSession([Period::WORKSPACE_KEY => $copy->id])->get(route('admin.lecturers.index'))->assertOk()->assertDontSee('dosen@gmail.com');
+        $this->actingAs($admin)->withSession([Period::WORKSPACE_KEY => $copy->id])
+            ->post(route('admin.lecturers.store'), ['email' => 'dosen@gmail.com'])->assertSessionHasNoErrors();
+        $this->assertTrue($lecturer->periods()->whereKey($copy->id)->exists());
         $this->actingAs($admin)->withSession([Period::WORKSPACE_KEY => $copy->id])->post(route('admin.lecturers.toggle', $lecturer))->assertSessionHasNoErrors();
         $this->assertFalse($lecturer->activeInPeriod($copy));
         $this->assertTrue($lecturer->activeInPeriod($demo));
         $this->assertTrue($lecturer->fresh()->is_active);
-        $this->actingAs($admin)->withSession([Period::WORKSPACE_KEY => $blank->id])->get(route('admin.lecturers.index'))->assertOk()->assertDontSee('dosen@gmail.com');
-        $this->actingAs($admin)->withSession([Period::WORKSPACE_KEY => $blank->id])
-            ->post(route('admin.lecturers.store'), ['email' => 'dosen@gmail.com'])->assertSessionHasNoErrors();
-        $this->assertTrue($lecturer->periods()->whereKey($blank->id)->exists());
     }
 }

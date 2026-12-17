@@ -239,7 +239,7 @@ class WorkflowTest extends TestCase
             $this->assertSame('Lamaran topik baru', $lecturer->notifications()->latest()->first()->data['title']);
             // Halaman utama: pilih topik ("Lihat Pengajuan") → halaman pengajuan topik itu
             $this->actingAs($lecturer)->get(route('dosen.applications.index'))->assertOk()->assertSee($topic->title)
-                ->assertSee('Lihat Pengajuan')->assertSee(route('dosen.applications.show', $topic));
+                ->assertSeeText('Lihat Pengajuan')->assertSee(route('dosen.applications.show', $topic));
             $this->actingAs($lecturer)->get(route('dosen.applications.show', $topic))->assertOk()->assertSee($team->name)->assertDontSee('Riwayat');
         }
 
@@ -868,7 +868,7 @@ class WorkflowTest extends TestCase
 
         // Halaman utama menampilkan kuota topik; pelamar tampil di halaman pengajuan topiknya
         $this->actingAs($this->user('dosen3@gmail.com'))->get(route('dosen.applications.index'))->assertOk()
-            ->assertSee('Topik Saya')->assertSee('Lihat Pengajuan');
+            ->assertSee('Topik Saya')->assertSeeText('Lihat Pengajuan');
         $this->actingAs($this->user('dosen3@gmail.com'))->get(route('dosen.applications.show', $pending->topic))->assertOk()
             ->assertSee($team->name);
 

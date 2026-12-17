@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Clo;
+use App\Models\Period;
+use App\Models\User;
 use Illuminate\Support\Collection;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -23,6 +25,19 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 class RecapExporter
 {
     public function __construct(private readonly ScoreCalculator $calculator) {}
+
+    /** Kelas mahasiswa anggota tim diterima pada periode ini (pilihan popup Ekspor iGadis dosen), urut nama kelas. */
+    public function classes(?Period $period): Collection
+    {
+        if (! $period) {
+            return collect();
+        }
+
+        return User::query()->whereNotNull('class_name')
+            ->whereHas('memberships', fn ($q) => $q->where('invite_status', 'diterima')
+                ->whereHas('team', fn ($t) => $t->where('period_id', $period->id)->where('status', 'diterima')))
+            ->distinct()->orderBy('class_name')->pluck('class_name')->values();
+    }
 
     /**
      * Ekspor format template iGadis. Bentuk penilaian yang belum lengkap (atau peer review mahasiswa yang belum lengkap)

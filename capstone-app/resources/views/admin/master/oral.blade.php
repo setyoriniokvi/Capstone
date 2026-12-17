@@ -62,6 +62,9 @@
                 </x-modal>
             </div>
 
+            {{-- Impor rubrik lisan dari Excel / CSV (level yang sudah ada = diperbarui) --}}
+            @include('admin._import', ['type' => 'lisan', 'label' => 'rubrik lisan', 'button' => true, 'hint' => app(\App\Services\Import\MasterImportService::class)->hint('lisan')])
+
             {{-- Tambah level --}}
             <div x-data="registrationForm" data-open="{{ $adding ? 'true' : 'false' }}">
                 <button type="button" class="btn btn-primary" @click="open" :aria-expanded="expanded"><x-heroicon-o-plus class="h-5 w-5" /> Tambah Level</button>

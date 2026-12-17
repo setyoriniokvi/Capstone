@@ -51,19 +51,19 @@ class ShowcaseSeeder extends Seeder
 
     public const DOMAIN = 'demo.test';
 
-    private Period $period;
+    protected Period $period;
 
-    private User $admin;
+    protected User $admin;
 
-    private User $prodiAdmin;
-
-    /** @var array<string, User> */
-    private array $lecturers = [];
+    protected User $prodiAdmin;
 
     /** @var array<string, User> */
-    private array $students = [];
+    protected array $lecturers = [];
 
-    private Carbon $start;
+    /** @var array<string, User> */
+    protected array $students = [];
+
+    protected Carbon $start;
 
     public function run(ScreeningService $screening, TopicService $topics, QrService $qr): void
     {
@@ -87,7 +87,7 @@ class ShowcaseSeeder extends Seeder
 
     // ------------------------------------------------------------------ periode & aturan
 
-    private function createPeriod(): Period
+    protected function createPeriod(): Period
     {
         // Minggu berjalan = minggu ke-14 dari 16
         $this->start = now()->startOfWeek()->subWeeks(13);
@@ -133,7 +133,7 @@ class ShowcaseSeeder extends Seeder
         return $period;
     }
 
-    private function rules(): void
+    protected function rules(): void
     {
         $rule = RegistrationRule::create([
             'period_id' => $this->period->id, 'min_sks' => 110, 'min_members' => 2, 'max_members' => 3,
@@ -146,7 +146,7 @@ class ShowcaseSeeder extends Seeder
         }
     }
 
-    private const SPECIALIZATIONS = [
+    protected const SPECIALIZATIONS = [
         'Enterprise Intelligence System Development',
         'Enterprise Data Management',
         'System Architecture and Governance',
@@ -156,7 +156,7 @@ class ShowcaseSeeder extends Seeder
 
     // ------------------------------------------------------------------ akun
 
-    private function people(): void
+    protected function people(): void
     {
         $password = config('capstone.demo_password');
         // Admin fakultas yang sudah ada (CRUD semua periode); admin prodi baru khusus periode showcase.
@@ -228,7 +228,7 @@ class ShowcaseSeeder extends Seeder
         }
     }
 
-    private function quotas(): void
+    protected function quotas(): void
     {
         $base = ['period_id' => $this->period->id];
         LoadQuota::create($base + ['scope' => 'global', 'category' => null, 'lecturer_id' => null, 'supervise_min' => 1, 'supervise_max' => 4, 'examine_min' => 1, 'examine_max' => 4]);
@@ -239,7 +239,7 @@ class ShowcaseSeeder extends Seeder
     // ------------------------------------------------------------------ topik dosen
 
     /** @return array<string, Topic> */
-    private function bankTopics(): array
+    protected function bankTopics(): array
     {
         $rows = [
             // kunci => [pengusul, judul, bidang, kuota, objek, peminatan, status, catatan admin, pengusul bersama]
@@ -275,7 +275,7 @@ class ShowcaseSeeder extends Seeder
     // ------------------------------------------------------------------ tim
 
     /** @param array<string, Topic> $bank */
-    private function teams(array $bank, ScreeningService $screening, TopicService $topics, QrService $qr): void
+    protected function teams(array $bank, ScreeningService $screening, TopicService $topics, QrService $qr): void
     {
         $s = $this->students;
         $l = $this->lecturers;
@@ -363,7 +363,7 @@ class ShowcaseSeeder extends Seeder
         }
     }
 
-    private function team(string $name, array $members, string $status, ScreeningService $screening, QrService $qr): Team
+    protected function team(string $name, array $members, string $status, ScreeningService $screening, QrService $qr): Team
     {
         $team = Team::create([
             'period_id' => $this->period->id, 'name' => $name, 'leader_id' => $members[0]->id, 'status' => $status,
@@ -389,7 +389,7 @@ class ShowcaseSeeder extends Seeder
         return $team;
     }
 
-    private function independent(Team $team, string $title, string $status, TopicService $topics, ?string $notes = null): void
+    protected function independent(Team $team, string $title, string $status, TopicService $topics, ?string $notes = null): void
     {
         Topic::create([
             'period_id' => $this->period->id, 'source' => 'mandiri', 'team_id' => $team->id, 'title' => $title,
@@ -400,7 +400,7 @@ class ShowcaseSeeder extends Seeder
         $topics->refreshFinalTopic($team);
     }
 
-    private function apply(Team $team, Topic $topic, string $status, ?User $lecturer, TopicService $topics, string $motivation): void
+    protected function apply(Team $team, Topic $topic, string $status, ?User $lecturer, TopicService $topics, string $motivation): void
     {
         $app = TopicApplication::create(['topic_id' => $topic->id, 'team_id' => $team->id, 'motivation' => $motivation, 'portfolio_url' => 'https://example.com/portofolio-'.Str::slug($team->name)]);
         if ($status === 'diterima') {
@@ -408,13 +408,13 @@ class ShowcaseSeeder extends Seeder
         }
     }
 
-    private function plot(Team $team, string $role, User $lecturer): void
+    protected function plot(Team $team, string $role, User $lecturer): void
     {
         TeamLecturer::query()->updateOrCreate(['team_id' => $team->id, 'role' => $role], ['lecturer_id' => $lecturer->id, 'source' => 'admin', 'assigned_by' => $this->prodiAdmin->id]);
     }
 
     /** $approved disetujui, $rejected ditolak (revisi), sisanya menunggu. */
-    private function logbooks(Team $team, int $total, int $approved, int $rejected, User $lecturer, User $author): void
+    protected function logbooks(Team $team, int $total, int $approved, int $rejected, User $lecturer, User $author): void
     {
         $activities = ['Kick-off dan penyamaan ruang lingkup', 'Analisis proses bisnis eksisting', 'Wawancara problem owner', 'Penyusunan kebutuhan sistem',
             'Perancangan basis data', 'Perancangan antarmuka', 'Review prototipe tahap 1', 'Integrasi modul', 'Pengujian fungsional', 'Persiapan sidang'];
@@ -425,7 +425,7 @@ class ShowcaseSeeder extends Seeder
                 'team_id' => $team->id, 'session_no' => $i, 'session_date' => min($date, now()->subDay())->toDateString(),
                 'activity' => "Sesi {$i}: ".$activities[($i - 1) % count($activities)].'.', 'responsible_person' => $author->name,
                 'output' => "Notulen dan tindak lanjut sesi {$i}.", 'notes' => 'https://example.com/notulen-'.Str::slug($team->name)."-{$i}",
-                'status' => $status, 'feedback' => $status === 'revisi' ? 'Lengkapi bukti notulen dan tanda tangan problem owner.' : null,
+                'status' => $status, 'feedback' => match ($status) { 'revisi' => 'Lengkapi bukti notulen dan tanda tangan problem owner.', 'disetujui' => 'Disetujui. Lanjutkan sesuai rencana kerja.', default => null },
                 'reviewed_by' => $status === 'menunggu' ? null : $lecturer->id, 'reviewed_at' => $status === 'menunggu' ? null : min($date->copy()->addDay(), now()),
                 'created_by' => $author->id,
             ]);
@@ -433,7 +433,7 @@ class ShowcaseSeeder extends Seeder
         }
     }
 
-    private function document(Team $team, string $type, User $owner, int $revisions, string $sync, string $review, ?string $feedback): void
+    protected function document(Team $team, string $type, User $owner, int $revisions, string $sync, string $review, ?string $feedback): void
     {
         $milestone = Milestone::query()->where('period_id', $this->period->id)->where('document_type', $type)->firstOrFail();
         $document = Document::create([
@@ -477,7 +477,7 @@ class ShowcaseSeeder extends Seeder
      * Nilai semua indikator bentuk penilaian. $level = perkiraan capaian (0–1) → interval per indikator; indikator lisan diberi
      * level pemahaman. $half = hanya separuh indikator (draft yang belum lengkap).
      */
-    private function assessAll(Team $team, array $components, User $lecturer, string $role, string $status, float $level, bool $half = false): void
+    protected function assessAll(Team $team, array $components, User $lecturer, string $role, string $status, float $level, bool $half = false): void
     {
         $calculator = app(ScoreCalculator::class);
         $oral = OralRubricLevel::query()->orderBy('level')->get()->keyBy('level');
@@ -505,7 +505,7 @@ class ShowcaseSeeder extends Seeder
     }
 
     /** Peer review antaranggota: 'semua' = semua anggota mengisi, 'sebagian' = hanya ketua. $pattern = skor per aspek. */
-    private function peer(Team $team, string $mode, array $pattern): void
+    protected function peer(Team $team, string $mode, array $pattern): void
     {
         $members = $team->members()->where('invite_status', 'diterima')->get();
         $aspects = array_keys(config('capstone.peer_aspects'));
@@ -527,7 +527,7 @@ class ShowcaseSeeder extends Seeder
 
     // ------------------------------------------------------------------ lain-lain
 
-    private function supportFiles(): void
+    protected function supportFiles(): void
     {
         foreach ([
             ['Panduan Capstone Design & Project', 'Panduan', ['dosen', 'mahasiswa'], 'panduan-capstone.pdf'],
@@ -541,7 +541,7 @@ class ShowcaseSeeder extends Seeder
     }
 
     /** Riwayat reminder (manual & otomatis): terkirim dan gagal, agar halaman Reminder & Monitoring penilaian berisi data. */
-    private function reminders(): void
+    protected function reminders(): void
     {
         $rows = [
             ['dewi', 'manual', 'email', 'dewi@'.self::DOMAIN, 'terkirim', null, 3],
@@ -561,13 +561,13 @@ class ShowcaseSeeder extends Seeder
     }
 
     /** Tanggal pada minggu ke-$week hari ke-$day periode. */
-    private function at(int $week, int $day): Carbon
+    protected function at(int $week, int $day): Carbon
     {
         return $this->start->copy()->addWeeks($week - 1)->addDays($day)->setTime(10, 0);
     }
 
     /** PDF satu halaman minimal agar tombol Lihat / Unduh dapat dibuka. */
-    private function pdf(string $path, string $text): string
+    protected function pdf(string $path, string $text): string
     {
         $text = preg_replace('/[^A-Za-z0-9 .,\-]/', '', $text);
         $stream = "BT /F1 18 Tf 72 720 Td ({$text}) Tj ET BT /F1 11 Tf 72 696 Td (Dokumen contoh untuk demo aplikasi Capstone.) Tj ET";

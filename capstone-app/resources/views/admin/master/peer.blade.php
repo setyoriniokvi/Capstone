@@ -48,6 +48,9 @@
                 </x-modal>
             </div>
 
+            {{-- Impor rubrik peer review dari Excel / CSV (aspek dengan nama yang sama = diperbarui) --}}
+            @include('admin._import', ['type' => 'peer', 'label' => 'rubrik peer review', 'button' => true, 'hint' => app(\App\Services\Import\MasterImportService::class)->hint('peer')])
+
             {{-- Tambah aspek --}}
             <div x-data="registrationForm" data-open="{{ $adding ? 'true' : 'false' }}">
                 <button type="button" class="btn btn-primary" @click="open" :aria-expanded="expanded"><x-heroicon-o-plus class="h-5 w-5" /> Tambah Aspek</button>

@@ -25,17 +25,18 @@ class PeriodSetup
 {
     /**
      * @param  array  $data  isian periode (nama, tahun, semester, prodi, tanggal, minimal log bimbingan)
-     * @param  ?int  $masterSource  periode sumber data master (null = data master bawaan)
+     * @param  ?int  $masterSource  periode sumber data master (null = data master bawaan; halaman Periode baru selalu null)
      * @param  array<string, array>  $milestones  milestone draf: kunci draf (d1, d2, …) => isian milestone
      * @param  array<string, ?string>  $draftFolders  folder Drive per kunci milestone draf
      * @param  array<string, array{opens_at?: ?string, due_at?: ?string}>  $windows  jadwal bentuk penilaian hasil salinan
      * @param  list<array>  $components  bentuk penilaian dosen draf (LecturerComponentInput)
+     * @param  list<string>  $removedComponents  kunci bentuk penilaian hasil salinan yang dihapus admin di halaman Periode baru
      * @param  array  $rule  aturan registrasi tim (PeriodController::validatedRule)
      * @param  array{email: ?string, password: ?string}  $admin  akun admin prodi
      */
-    public function create(array $data, ?int $masterSource, array $milestones, array $draftFolders, array $windows, array $components, array $rule, array $admin): Period
+    public function create(array $data, ?int $masterSource, array $milestones, array $draftFolders, array $windows, array $components, array $rule, array $admin, array $removedComponents = []): Period
     {
-        $period = DB::transaction(function () use ($data, $masterSource, $milestones, $draftFolders, $windows, $components, $rule, $admin) {
+        $period = DB::transaction(function () use ($data, $masterSource, $milestones, $draftFolders, $windows, $components, $rule, $admin, $removedComponents) {
             $period = new Period($data);
             // Data master (bentuk penilaian, CLO, indikator, rubrik, reminder, instruksi & kata kunci topik, dosen)
             // disalin dari periode yang dipilih, atau dari data master bawaan (PeriodObserver).
@@ -54,9 +55,13 @@ class PeriodSetup
             }
 
             try {
-                PeriodContext::using($period, function () use ($period, $folders, $windows, $components, $rule) {
+                PeriodContext::using($period, function () use ($period, $folders, $windows, $components, $rule, $removedComponents) {
                     $this->syncRule($period, $rule);
                     $this->syncDriveFolders($period, $folders);
+                    // Bentuk penilaian hasil salinan yang dihapus admin: dihapus dari periode baru saja (beserta bobotnya
+                    // di CLO & indikator periode ini); data master sumbernya tetap.
+                    AssessmentComponent::query()->whereIn('key', $removedComponents)->get()
+                        ->reject->isPeerReview()->each->deleteWithWeights();
                     $this->createAssessmentSchedule($period, $windows, $components);
                 });
             } catch (ValidationException $e) {

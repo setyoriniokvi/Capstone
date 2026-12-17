@@ -1,3 +1,5 @@
+/* Inter (variabel: wght + opsz) disajikan dari aplikasi sendiri lewat Vite (berversi, cache panjang), bukan Google Fonts. */
+@import '@fontsource-variable/inter/opsz.css';
 @import './tokens.css';
 
 @tailwind base;
@@ -294,7 +296,7 @@ body[data-sidebar='open'] .shell-mark {
     .login-hero__bg {
         position: absolute;
         inset: 0;
-        background-image: url('../images/login-hero.jpg');
+        background-image: url('../images/login-hero.webp');
         background-size: cover;
         background-position: center top;
     }
@@ -322,10 +324,7 @@ body[data-sidebar='open'] .shell-mark {
         @apply mx-auto w-full max-w-[24rem];
     }
     .login-logos {
-        @apply flex items-center gap-4;
-    }
-    .login-logos img {
-        @apply h-10 w-auto;
+        @apply gap-4;
     }
     .login-title {
         @apply mt-8 text-h1;
@@ -363,9 +362,6 @@ body[data-sidebar='open'] .shell-mark {
 @media (max-height: 720px) {
     .login-main {
         @apply py-4;
-    }
-    .login-logos img {
-        @apply h-8;
     }
     .login-title {
         @apply mt-5 text-[1.625rem];
@@ -460,7 +456,12 @@ body[data-sidebar='open'] .shell-mark {
     .freeze-cell {
         position: sticky;
         z-index: 1;
-        background-color: var(--freeze-bg, var(--color-surface));
+        /* !important: aturan hover tabel ([&_tbody_tr:hover_td]:bg-transparent) tidak boleh membuat sel beku tembus pandang */
+        background-color: var(--freeze-bg, var(--color-surface)) !important;
+    }
+    /* Tabel dengan sorotan hover bawaan: sel beku ikut tersorot, tetap pekat */
+    .data-table:not([class*='hover_td']) tbody tr:hover td.freeze-cell {
+        background-color: var(--color-sunken) !important;
     }
     .freeze-edge {
         box-shadow: inset -2px 0 0 var(--color-rule-strong);
@@ -496,7 +497,7 @@ body[data-sidebar='open'] .shell-mark {
 
 /*
  * Loading antar halaman (<x-page-loader />): lapisan penuh layar, muncul memudar saat diberi .is-active.
- * Logo FRI memantul seperti bola di atas bayangannya.
+ * Simbol Sicapsi (logo bulat, tanpa tulisan) memantul seperti bola di atas bayangannya.
  */
 @layer components {
     .page-loader {
@@ -531,7 +532,7 @@ body[data-sidebar='open'] .shell-mark {
     }
     .page-loader__shadow {
         margin-top: 10px;
-        width: 150px;
+        width: 64px;
         height: 10px;
         border-radius: 50%;
         background: radial-gradient(closest-side, rgb(0 0 0 / 0.28), transparent);
@@ -648,7 +649,7 @@ body[data-sidebar='open'] .shell-mark {
     pointer-events: none;
     background-image:
         linear-gradient(to bottom, rgb(245 245 247 / 0) 75%, var(--color-paper) 100%),
-        url('../images/campus-banner.jpg');
+        url('../images/campus-banner.webp');
     background-size: cover, cover;
     background-position: center, center bottom;
     background-repeat: no-repeat;
@@ -670,7 +671,7 @@ body[data-sidebar='open'] .shell-mark {
     .page-banner::before {
         top: 1rem;
         aspect-ratio: 2048 / 670;
-        background: url('../images/campus-banner.jpg') center / 100% 100% no-repeat;
+        background: url('../images/campus-banner.webp') center / 100% 100% no-repeat;
         transform: translateY(-28.06%);
     }
     .page-banner::after {
@@ -705,7 +706,7 @@ body[data-sidebar='open'] .shell-mark {
     background-color: #0b1f14;
     background-image:
         linear-gradient(to bottom, rgb(4 18 11 / 0.72) 0%, rgb(4 18 11 / 0.5) 55%, rgb(4 18 11 / 0.35) 85%, rgb(4 18 11 / 0.2) 100%),
-        url('../images/campus-banner.jpg');
+        url('../images/campus-banner.webp');
     background-size: cover, cover;
     background-position: center, center 70%;
     background-repeat: no-repeat;

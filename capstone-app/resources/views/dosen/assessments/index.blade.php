@@ -9,13 +9,38 @@
 @endphp
 <x-layouts.app title="Penilaian">
     <x-page-head title="Penilaian berbasis rubrik">
-        @if (in_array('pembimbing', auth()->user()->lecturerRoles(), true))
-            <x-slot:actions>
+        <x-slot:actions>
+            @if (in_array('pembimbing', auth()->user()->lecturerRoles(), true))
                 {{-- Pembimbing: penyesuaian nilai akhir mahasiswa bimbingan --}}
                 <a href="{{ route('dosen.adjustments.index') }}" class="btn btn-secondary"><x-heroicon-o-adjustments-horizontal class="h-5 w-5" />Penyesuaian Nilai</a>
-            </x-slot:actions>
-        @endif
+            @endif
+            {{-- Semua dosen: popup pilih kelas → unduh nilai seluruh mahasiswa kelas itu (format template iGadis) --}}
+            <div x-data="disclosure">
+                <button type="button" class="btn btn-secondary" @click="toggle" :aria-expanded="expanded"><x-heroicon-o-arrow-down-tray class="h-5 w-5" />Ekspor iGadis</button>
+                <x-modal width="sm:max-w-md">
+                    <x-slot:heading>Ekspor nilai iGadis</x-slot:heading>
+                    @if ($igadisClasses->isEmpty())
+                        <p class="text-sm text-muted">Belum ada mahasiswa berkelas pada tim yang diterima di periode ini.</p>
+                    @else
+                        <form method="GET" action="{{ route('dosen.recap.export') }}" class="space-y-4">
+                            <input type="hidden" name="mode" value="igadis">
+                            <x-field label="Kelas" name="kelas" required hint="Nilai seluruh mahasiswa kelas ini diunduh dalam format template iGadis. Nilai yang belum lengkap dikosongkan.">
+                                <select id="kelas" name="kelas" class="input" required>
+                                    <option value="" selected disabled>Pilih kelas</option>
+                                    @foreach ($igadisClasses as $option)<option value="{{ $option }}">{{ $option }}</option>@endforeach
+                                </select>
+                            </x-field>
+                            <div class="flex justify-end gap-3 border-t border-rule pt-4">
+                                <button type="button" class="btn btn-ghost" @click="close">Batal</button>
+                                <button class="btn btn-primary"><x-heroicon-o-arrow-down-tray class="h-5 w-5" />Ekspor</button>
+                            </div>
+                        </form>
+                    @endif
+                </x-modal>
+            </div>
+        </x-slot:actions>
     </x-page-head>
+    @error('export')<p class="mb-4 rounded-lg border border-bad-line bg-bad-tint px-4 py-3 text-sm text-bad-ink" role="alert">{{ $message }}</p>@enderror
 
     @if ($components->isEmpty())
         <section class="panel"><x-empty title="Belum ada tim untuk dinilai" icon="pencil-square">Tim muncul setelah admin melakukan plotting.</x-empty></section>
@@ -58,18 +83,33 @@
                 @endif
             </div>
             <table class="data-table min-w-0 w-full table-fixed border-t border-rule [&_tbody_tr:hover_td]:bg-transparent [&_td]:break-words [&_th]:whitespace-normal">
-                <colgroup><col class="w-[16%]"><col class="w-[22%]"><col class="w-[13%]"><col class="w-[12%]"><col class="w-[14%]"><col class="w-[11%]"><col class="w-[12%]"></colgroup>
+                {{-- Layar < md: kolom Anggota, Jenis Topik, Peran, Status disembunyikan; isinya tampil di bawah nama tim --}}
+                <colgroup><col class="md:w-[16%]"><col class="max-md:hidden md:w-[22%]"><col class="max-md:hidden md:w-[13%]"><col class="max-md:hidden md:w-[12%]"><col class="max-md:hidden md:w-[14%]"><col class="w-[5.5rem] md:w-[11%]"><col class="w-[5rem] md:w-[12%]"></colgroup>
                 <thead>
                     <tr class="[&>th]:border-b [&>th]:border-rule [&>th]:py-4 [&>th]:text-base [&>th]:font-semibold [&>th]:text-ink">
-                        <th>Tim</th><th>Anggota</th><th>Jenis Topik</th><th>Peran</th><th>Status</th><th class="!text-center">Nilai</th><th><span class="sr-only">Aksi</span></th>
+                        <th>Tim</th><th class="max-md:hidden">Anggota</th><th class="max-md:hidden">Jenis Topik</th><th class="max-md:hidden">Peran</th><th class="max-md:hidden">Status</th><th class="!text-center">Nilai</th><th><span class="sr-only">Aksi</span></th>
                     </tr>
                 </thead>
                 <tbody data-sort-list>
                     @foreach ($rows as $row)
                         @php $team = $row['team']; @endphp
                         <tr data-sort-item data-sort-tim="{{ $team->name }}" data-sort-terbaru="{{ $team->created_at?->timestamp }}" data-sort-nilai="{{ $scores[$team->id] ?? '' }}" data-sort-kategori="{{ $row['done'] ? 'Sudah dinilai' : 'Belum dinilai' }}" data-search="{{ mb_strtolower($team->name) }}" class="[&>td]:py-4 [&>td]:align-top">
-                            <td class="font-semibold text-ink">{{ $team->name }}</td>
                             <td>
+                                <p class="font-semibold text-ink">{{ $team->name }}</p>
+                                <div class="mt-2 space-y-2 md:hidden">
+                                    <ul class="space-y-1">
+                                        @foreach ($team->members as $member)
+                                            <li class="text-sm text-ink">{{ $member->user->name }} @if ($member->is_leader)<span class="inline-block whitespace-nowrap rounded-md bg-brand-tint px-1.5 py-0.5 text-caption font-medium text-brand-deep">Ketua</span>@endif</li>
+                                        @endforeach
+                                    </ul>
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        @if ($team->finalTopic)<span class="rounded border border-rule bg-sunken px-1.5 py-0.5 text-caption font-medium text-muted">{{ $jenisLabel[$team->finalTopic->source] ?? ucfirst($team->finalTopic->source) }}</span>@endif
+                                        <span class="text-caption capitalize text-muted">{{ $row['role'] }}</span>
+                                    </div>
+                                    @if ($row['done'])<x-badge status="final" label="Sudah dinilai" />@else<x-badge status="belum" label="Belum dinilai" />@endif
+                                </div>
+                            </td>
+                            <td class="max-md:hidden">
                                 <ul class="space-y-1">
                                     @foreach ($team->members as $member)
                                         <li class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
@@ -79,20 +119,20 @@
                                     @endforeach
                                 </ul>
                             </td>
-                            <td>
+                            <td class="max-md:hidden">
                                 @if ($team->finalTopic)
                                     <span class="rounded border border-rule bg-sunken px-1.5 py-0.5 text-caption font-medium text-muted">{{ $jenisLabel[$team->finalTopic->source] ?? ucfirst($team->finalTopic->source) }}</span>
                                 @else
                                     <span class="text-muted">-</span>
                                 @endif
                             </td>
-                            <td class="capitalize text-ink">{{ $row['role'] }}</td>
-                            <td>@if ($row['done'])<x-badge class="!whitespace-normal" status="final" label="Sudah dinilai" />@else<x-badge class="!whitespace-normal" status="belum" label="Belum dinilai" />@endif</td>
+                            <td class="max-md:hidden capitalize text-ink">{{ $row['role'] }}</td>
+                            <td class="max-md:hidden">@if ($row['done'])<x-badge status="final" label="Sudah dinilai" />@else<x-badge status="belum" label="Belum dinilai" />@endif</td>
                             {{-- Rata tengah, dan setinggi tombol Nilai di sebelahnya agar sejajar --}}
-                            <td class="whitespace-nowrap tabular">
-                                <div class="flex min-h-[36px] items-center justify-center">
+                            <td class="tabular">
+                                <div class="flex min-h-[36px] flex-wrap items-center justify-center">
                                     @if (isset($scores[$team->id]))
-                                        <span class="font-semibold text-ink">{{ $num($scores[$team->id]) }}</span><span class="text-sm text-muted">&nbsp;/ 100</span>
+                                        <span class="font-semibold text-ink">{{ $num($scores[$team->id]) }}</span><span class="whitespace-nowrap text-sm text-muted">&nbsp;/ 100</span>
                                     @else
                                         <span class="text-muted">-</span>
                                     @endif

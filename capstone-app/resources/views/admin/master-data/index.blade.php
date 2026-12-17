@@ -10,7 +10,7 @@
     $readonly = in_array($tab, ['penilaian', 'peer'], true);
 @endphp
 <x-layouts.app title="Master Data">
-    <x-page-head title="Master Data" :lede="'Kelola seluruh data '.$period->name.'. Menghapus data ikut menghapus semua data yang terkait dengannya.'" />
+    <x-page-head title="Master Data" />
 
     @error('confirm_text')<p class="mb-4 rounded-lg border border-bad-line bg-bad-tint px-4 py-3 text-sm text-bad-ink">{{ $message }}</p>@enderror
     @error('document')<p class="mb-4 rounded-lg border border-bad-line bg-bad-tint px-4 py-3 text-sm text-bad-ink">{{ $message }}</p>@enderror

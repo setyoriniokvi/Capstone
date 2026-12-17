@@ -47,7 +47,7 @@ class RecapController extends Controller
         }
 
         return Team::query()->where('period_id', $period->id)->where('status', 'diterima')
-            ->orderBy('name')->get()
+            ->with(ScoreCalculator::EAGER)->orderBy('name')->get()
             ->map(fn (Team $team) => ['team' => $team] + $calculator->forTeam($team));
     }
 }

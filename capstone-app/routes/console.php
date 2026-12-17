@@ -67,6 +67,12 @@ Artisan::command('capstone:send-reminders {--limit=50}', function (ReminderSende
 Schedule::command('capstone:send-reminders')->everyFiveMinutes()->withoutOverlapping()
     ->when(fn () => config('capstone.automation.sender') === 'app');
 
+// Antrean (sinkronisasi Google Drive) di hosting tanpa worker permanen: diproses tiap menit oleh cron schedule:run.
+// Berjalan di latar belakang agar jadwal lain tidak menunggu; satu worker sekaligus (kunci kedaluwarsa 15 menit).
+Schedule::command('queue:work --stop-when-empty --max-time=50 --sleep=1')
+    ->everyMinute()->runInBackground()->withoutOverlapping(15)
+    ->when(fn () => config('capstone.queue_via_scheduler'));
+
 // Master Data: catat data lama yang belum punya log (aman diulang; migration sudah menjalankannya sekali).
 Artisan::command('capstone:backfill-master-data', function () {
     $this->info('Log ditambahkan: '.(new MasterDataLogger)->backfill());

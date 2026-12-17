@@ -30,7 +30,7 @@ class RawScoreController extends Controller
     {
         $period = Period::workspace();
         $teams = $period
-            ? Team::query()->where('period_id', $period->id)->where('status', 'diterima')->with('activeUsers')->orderBy('name')->get()
+            ? Team::query()->where('period_id', $period->id)->where('status', 'diterima')->with(ScoreCalculator::EAGER)->orderBy('name')->get()
             : collect();
         $columns = $calculator->rawColumns();
         // Tautan lama (?tampilan=assessment / ?bentuk=) diarahkan ke Per Assessment/CLO

@@ -36,7 +36,8 @@ class DocumentFileController extends Controller
             $stream = $documents->driveStream($source['drive']);
         } catch (\Throwable $e) {
             report($e);
-            abort(503, 'File tidak dapat diambil dari Google Drive saat ini. Coba lagi nanti.');
+            // Penyebab tersering: koneksi Google Drive aplikasi kedaluwarsa (admin perlu Hubungkan ulang di Konfigurasi).
+            abort(503, 'File ini sudah dipindah ke Google Drive, tetapi saat ini tidak dapat diambil (koneksi Google Drive aplikasi terputus atau Google Drive sedang gangguan). Coba lagi nanti atau hubungi admin.');
         }
 
         return response()->stream(function () use ($stream) {

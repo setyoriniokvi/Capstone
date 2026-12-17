@@ -64,16 +64,12 @@
                     <input type="date" id="ends_on" form="period-form" name="ends_on" class="input" value="{{ old('ends_on', $period->ends_on?->format('Y-m-d')) }}" required @unless ($editing) @input="dates" @change="dates" @endunless>
                 </x-field>
                 @unless ($editing)
-                    {{-- Setiap periode punya data master sendiri; periode baru memulai dari salinan. --}}
-                    <x-field label="Salin data master dari" name="master_source" class="sm:col-span-2"
-                             hint="Bentuk penilaian, CLO, indikator, rubrik dokumen/lisan/peer review, reminder otomatis, serta instruksi & kata kunci topik disalin ke periode baru. Memilih periode juga menyalin daftar dosennya. File pendukung tidak disalin.">
-                        <select id="master_source" form="period-form" name="master_source" class="input" @change="pickSource">
-                            <option value="">Data master bawaan (rubrik standar)</option>
-                            @foreach ($sources ?? [] as $source)
-                                <option value="{{ $source->id }}" @selected((string) old('master_source') === (string) $source->id)>{{ $source->name }} · {{ $source->prodi_name }} ({{ $source->label() }})</option>
-                            @endforeach
-                        </select>
-                    </x-field>
+                    {{-- Setiap periode punya data master sendiri; periode baru selalu mulai dari data master bawaan. --}}
+                    <p class="rounded-lg border border-rule bg-sunken px-4 py-3 text-sm text-muted sm:col-span-2">
+                        Periode baru mulai dari <span class="font-medium text-ink">data master bawaan</span> (rubrik standar): bentuk penilaian, CLO, indikator,
+                        rubrik dokumen/lisan/peer review, reminder otomatis, serta instruksi & kata kunci topik. Ubah, hapus, atau tambah sendiri setelah periode dibuat.
+                        Daftar dosen masih kosong; tambahkan atau impor di menu Data Dosen periode ini.
+                    </p>
                 @endunless
             </div>
         </section>
@@ -247,8 +243,8 @@
                     </x-modal>
                 </div>
             @else
-                {{-- Periode baru: bentuk penilaian mengikuti "Salin data master dari" (tabel per sumber, Alpine "periodDraft"
-                     pickSource); jadwal diisi langsung, bentuk penilaian baru disusun di browser (Alpine "draftComponents"). --}}
+                {{-- Periode baru: bentuk penilaian dari data master bawaan (tbody data-source=""); jadwal diisi langsung,
+                     bentuk penilaian baru disusun di browser (Alpine "draftComponents"). --}}
                 <div x-data="draftComponents" data-old="{{ old('draft_components', '[]') }}" data-roles="{{ json_encode(\App\Models\AssessmentComponent::LECTURER_ROLES) }}" data-documents="{{ json_encode(config('capstone.document_types')) }}">
                     <input type="hidden" form="period-form" name="draft_components" value="{{ old('draft_components', '[]') }}">
                     @php $windowErrors = collect($errors->getMessages())->filter(fn ($m, $k) => str_starts_with($k, 'windows.') || $k === 'draft_components')->flatten()->unique(); @endphp
@@ -261,15 +257,25 @@
                             @foreach ($componentSets ?? [] as $sourceId => $set)
                                 <tbody data-source="{{ $sourceId }}">
                                     @foreach ($set as $c)
-                                        <tr>
-                                            <td class="font-medium">{{ $c->label }}</td>
+                                        {{-- Hapus = tandai saja (dapat dibatalkan); dihapus dari periode baru saat Simpan (removed_components[]).
+                                             Input jadwal baris yang dihapus dinonaktifkan (periodDraft.pickSource / draftComponents.toggleCopied). --}}
+                                        @php $removed = in_array($c->key, (array) old('removed_components', []), true); @endphp
+                                        <tr data-removed="{{ $removed ? 'true' : 'false' }}" class="{{ $removed ? 'opacity-60' : '' }}">
+                                            <td class="font-medium"><span data-copied-label class="{{ $removed ? 'line-through' : '' }}">{{ $c->label }}</span></td>
                                             <td class="text-muted">{{ $c->rolesLabel() }}</td>
                                             <td class="text-muted">{{ $docTypeLabels($c->document_types) }}</td>
                                             <td><label class="sr-only" for="w-{{ $sourceId }}-{{ $c->key }}-opens">Dibuka {{ $c->label }}</label>
                                                 <input id="w-{{ $sourceId }}-{{ $c->key }}-opens" type="datetime-local" form="period-form" name="windows[{{ $c->key }}][opens_at]" class="input min-w-[13rem]" value="{{ old("windows.{$c->key}.opens_at") }}"></td>
                                             <td><label class="sr-only" for="w-{{ $sourceId }}-{{ $c->key }}-due">Deadline {{ $c->label }}</label>
                                                 <input id="w-{{ $sourceId }}-{{ $c->key }}-due" type="datetime-local" form="period-form" name="windows[{{ $c->key }}][due_at]" class="input min-w-[13rem]" value="{{ old("windows.{$c->key}.due_at") }}"></td>
-                                            <td></td>
+                                            <td>
+                                                <input type="hidden" form="period-form" name="removed_components[]" value="{{ $c->key }}" data-removed-flag @disabled(! $removed)>
+                                                <div class="flex justify-end">
+                                                    <button type="button" class="btn btn-ghost btn-sm {{ $removed ? '' : 'text-bad-ink' }}" @click="toggleCopied" data-label="{{ $c->label }}">
+                                                        <span data-copied-action>{{ $removed ? 'Batalkan hapus' : 'Hapus' }}</span><span class="sr-only"> {{ $c->label }}</span>
+                                                    </button>
+                                                </div>
+                                            </td>
                                         </tr>
                                     @endforeach
                                 </tbody>
@@ -279,7 +285,7 @@
                     </x-scroll-pager>
                     <div class="border-t border-rule px-4 py-4 sm:px-6">
                         <button type="button" class="btn btn-secondary" @click="open"><x-heroicon-o-plus class="h-5 w-5" /> Tambah Jadwal Penilaian</button>
-                        <p class="mt-2 text-caption text-muted">Kosongkan jadwal bila belum ditentukan; dapat diatur nanti.</p>
+                        <p class="mt-2 text-caption text-muted">Kosongkan jadwal bila belum ditentukan; dapat diatur nanti. Bentuk penilaian yang dihapus di sini hanya dihapus dari periode baru; nama, penilai, dan jenis dokumen dapat diubah setelah periode disimpan.</p>
                     </div>
                     <x-modal width="sm:max-w-xl">
                         <x-slot:heading>Tambah jadwal penilaian</x-slot:heading>

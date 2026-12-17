@@ -1,4 +1,4 @@
-{{-- Unggah impor Excel/CSV (F3, F4; juga CLO / indikator / rubrik dokumen). button = true: tombol biasa (mis. di samping
+{{-- Unggah impor Excel/CSV (F3, F4; juga CLO / indikator / rubrik dokumen / lisan / peer review). button = true: tombol biasa (mis. di samping
      "Tambah dosen") alih-alih kartu lebar. --}}
 @php
     $button ??= false;

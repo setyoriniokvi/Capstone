@@ -19,6 +19,12 @@ class SyncDocumentVersion implements ShouldQueue
 
     public int $tries;
 
+    /**
+     * Unggah file besar ke Drive dapat memakan beberapa menit (timeout HTTP 300 dtk). Harus lebih kecil dari
+     * retry_after koneksi antrean (config/queue.php, DB_QUEUE_RETRY_AFTER) agar job tidak diambil worker lain.
+     */
+    public int $timeout = 330;
+
     public function __construct(public int $versionId)
     {
         $this->tries = (int) config('capstone.drive.max_attempts', 3);

@@ -11,8 +11,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
 
@@ -26,6 +28,29 @@ class User extends Authenticatable
     ];
 
     protected $hidden = ['password', 'remember_token', 'google_id'];
+
+    protected static function booted(): void
+    {
+        // Password berubah (oleh pemilik akun, admin, impor, atau atur password) → cabut akses perangkat lain.
+        static::updated(function (User $user) {
+            if ($user->wasChanged('password')) {
+                $user->revokeOtherSessions();
+            }
+        });
+    }
+
+    /**
+     * Token "ingat saya" lama tidak berlaku lagi dan sesi di perangkat lain dihapus. Sesi perangkat yang sedang dipakai
+     * pemilik akun sendiri tetap masuk (perangkat admin yang mengganti password orang lain tidak terpengaruh).
+     */
+    public function revokeOtherSessions(): void
+    {
+        $this->forceFill(['remember_token' => Str::random(60)])->saveQuietly();
+
+        $current = Auth::id() === $this->id && session()->isStarted() ? session()->getId() : null;
+        DB::table(config('session.table', 'sessions'))->where('user_id', $this->id)
+            ->when($current, fn ($q) => $q->where('id', '!=', $current))->delete();
+    }
 
     protected function casts(): array
     {
@@ -64,6 +89,20 @@ class User extends Authenticatable
     public function usesDefaultPassword(): bool
     {
         return filled($this->password) && Hash::check((string) config('capstone.lecturer_default_password'), $this->password);
+    }
+
+    /**
+     * usesDefaultPassword() untuk tampilan (banner dashboard / halaman Ganti Password): Hash::check bcrypt mahal
+     * (ratusan ms CPU), jadi hasilnya diingat di sesi pengguna ini dan dilupakan saat password diganti.
+     */
+    public function usesDefaultPasswordCached(): bool
+    {
+        return (bool) session()->remember(self::defaultPasswordSessionKey($this->id), fn () => $this->usesDefaultPassword());
+    }
+
+    public static function defaultPasswordSessionKey(int $userId): string
+    {
+        return "uses_default_password.{$userId}";
     }
 
     /** Admin fakultas (CRUD periode) atau admin prodi (Dashboard Periode miliknya). */

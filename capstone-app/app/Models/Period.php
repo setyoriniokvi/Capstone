@@ -66,9 +66,9 @@ class Period extends Model
      */
     public static function workspace(): ?self
     {
-        $id = session(self::WORKSPACE_KEY);
+        $id = (int) session(self::WORKSPACE_KEY);
 
-        return $id ? static::query()->find($id) : null;
+        return $id ? PeriodContext::remembered($id) : null;
     }
 
     /** Akun admin prodi periode ini (satu akun boleh dipakai beberapa periode). */

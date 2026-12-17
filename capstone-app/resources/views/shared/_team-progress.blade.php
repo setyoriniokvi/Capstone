@@ -117,7 +117,9 @@
                         <p class="text-caption text-muted">Dinilai {{ $row['role'] }}</p>
                     </div>
                     <x-badge :status="$row['status'] === 'belum' ? 'belum' : $row['status']" :label="$statusLabel[$row['status']]" />
-                    <p class="w-28 text-right text-sm text-muted"><span class="tabular {{ $row['status'] === 'final' ? 'text-base font-semibold text-ink' : 'text-muted' }}">{{ $row['status'] === 'final' ? number_format($row['points'], 2, ',', '.') : '-' }}</span> / <span class="tabular">{{ number_format($row['max'], 2, ',', '.') }}</span></p>
+                    {{-- Skala 0–100 (poin ÷ bobot maksimal bentuk penilaian × 100), sama dengan tampilan mahasiswa & daftar Penilaian dosen --}}
+                    @php $score = $row['status'] === 'final' && $row['max'] > 0 ? round($row['points'] / $row['max'] * 100, 2) : null; @endphp
+                    <p class="w-28 text-right text-sm text-muted" @if ($score !== null) title="{{ number_format($row['points'], 2, ',', '.') }} dari {{ number_format($row['max'], 2, ',', '.') }} poin bobot" @endif><span class="tabular {{ $score !== null ? 'text-base font-semibold text-ink' : 'text-muted' }}">{{ $score !== null ? number_format($score, 2, ',', '.') : '-' }}</span> / <span class="tabular">100</span></p>
                     @if ($admin)
                         <a href="{{ route('admin.monitoring.assessment', [$team, $row['component']]) }}" class="btn btn-secondary btn-sm shrink-0">Detail<span class="sr-only"> penilaian {{ $row['label'] }}</span></a>
                     @endif

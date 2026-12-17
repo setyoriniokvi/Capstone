@@ -58,5 +58,23 @@ class LecturerPasswordTest extends TestCase
         $student = User::query()->where('email', 'mahasiswa@gmail.com')->first();
         $this->actingAs($student)->get(route('mahasiswa.dashboard'))->assertOk()->assertDontSee('Ganti Password');
         $this->actingAs($student)->get(route('dosen.password.edit'))->assertForbidden();
+        $this->actingAs($student)->get(route('admin.password.edit'))->assertForbidden();
+    }
+
+    public function test_faculty_admin_changes_own_password_without_opening_a_period(): void
+    {
+        $admin = User::query()->where('role', 'admin')->first();
+        $admin->forceFill(['password' => 'lamaku123'])->save();
+
+        $this->actingAs($admin)->get(route('admin.periods.index'))->assertOk()->assertSee(route('admin.password.edit'), false);
+        $this->get(route('admin.password.edit'))->assertOk()->assertSee(route('admin.password.update'), false);
+        $this->put(route('admin.password.update'), ['current_password' => 'lamaku123', 'password' => 'barumu456', 'password_confirmation' => 'barumu456'])
+            ->assertRedirect(route('admin.password.edit'))->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check('barumu456', $admin->fresh()->password));
+
+        $prodiAdmin = User::query()->where('role', 'admin_prodi')->first();
+        if ($prodiAdmin) {
+            $this->actingAs($prodiAdmin)->get(route('admin.password.edit'))->assertForbidden();
+        }
     }
 }

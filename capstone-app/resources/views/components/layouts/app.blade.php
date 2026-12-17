@@ -33,8 +33,8 @@
     <aside id="sidebar"
            class="fixed inset-y-0 left-0 z-40 flex flex-col border-r border-rule bg-surface">
         <div class="px-5 pb-4 pt-5">
-            <a href="{{ route($user->homeRoute()) }}" class="block" aria-label="Beranda Capstone">
-                <img src="{{ Vite::asset('resources/images/fri-horizontal.png') }}" alt="Fakultas Rekayasa Industri Telkom University" class="h-10 w-auto" width="178" height="40">
+            <a href="{{ route($user->homeRoute()) }}" class="block" aria-label="Beranda Sicapsi">
+                <img src="{{ Vite::asset('resources/images/sicapsi-horizontal.png') }}" alt="Sicapsi" class="h-10 w-auto" width="143" height="40">
             </a>
             @if ($workspace)
                 <x-admin-period-switcher :current="$workspace" />
@@ -103,10 +103,10 @@
                         <span></span><span></span><span></span>
                     </span>
                 </button>
-                <img src="{{ Vite::asset('resources/images/fri-horizontal.png') }}" alt="Fakultas Rekayasa Industri Telkom University" class="shell-mark h-8 w-auto md:hidden" width="143" height="32">
+                <img src="{{ Vite::asset('resources/images/sicapsi-horizontal.png') }}" alt="Sicapsi" class="shell-mark h-8 w-auto md:hidden" width="143" height="40">
             @else
-                <a href="{{ route($user->homeRoute()) }}" class="shrink-0" aria-label="{{ $user->isAdmin() && ! $workspace ? 'Kelola Periode' : 'Beranda Capstone' }}">
-                    <img src="{{ Vite::asset('resources/images/fri-horizontal.png') }}" alt="Fakultas Rekayasa Industri Telkom University" class="h-8 w-auto" width="143" height="32">
+                <a href="{{ route($user->homeRoute()) }}" class="shrink-0" aria-label="{{ $user->isAdmin() && ! $workspace ? 'Kelola Periode' : 'Beranda Sicapsi' }}">
+                    <img src="{{ Vite::asset('resources/images/sicapsi-horizontal.png') }}" alt="Sicapsi" class="h-8 w-auto" width="143" height="40">
                 </a>
             @endif
             <div class="flex-1"></div>

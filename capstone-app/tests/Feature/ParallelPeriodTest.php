@@ -10,6 +10,7 @@ use App\Services\ReminderService;
 use App\Support\PeriodContext;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /** Beberapa periode aktif bersamaan (prodi paralel), menu ganti periode dosen/mahasiswa, dan profil dosen per periode. */
@@ -33,9 +34,20 @@ class ParallelPeriodTest extends TestCase
         $this->actingAs($admin)->post(route('admin.periods.store'), [
             'name' => 'Capstone TI', 'academic_year' => $this->si->academic_year, 'semester' => $this->si->semester, 'prodi_name' => 'S1 Teknik Industri',
             'starts_on' => $this->si->starts_on->toDateString(), 'ends_on' => $this->si->ends_on->toDateString(), 'min_approved_logbooks' => 4,
-            'rule' => ['min_sks' => 100, 'min_members' => 2, 'max_members' => 4], 'master_source' => $this->si->id,
+            'rule' => ['min_sks' => 100, 'min_members' => 2, 'max_members' => 4],
         ])->assertSessionHasNoErrors();
         $this->ti = Period::query()->where('name', 'Capstone TI')->firstOrFail();
+        // Periode baru tanpa daftar dosen: dosen periode SI didaftarkan juga di TI (profil per periode, seperti
+        // admin menambahkan / mengimpor dosen di Data Dosen periode TI)
+        $now = now();
+        foreach (DB::table('period_users')->where('period_id', $this->si->id)->whereIn('user_id', User::query()->where('role', 'dosen')->select('id'))->get() as $row) {
+            DB::table('period_users')->insert(['period_id' => $this->ti->id, 'user_id' => $row->user_id, 'is_active' => $row->is_active, 'created_at' => $now, 'updated_at' => $now]);
+        }
+        foreach (DB::table('lecturer_profiles')->where('period_id', $this->si->id)->get() as $profile) {
+            $data = (array) $profile;
+            unset($data['id']);
+            DB::table('lecturer_profiles')->insert(['period_id' => $this->ti->id, 'created_at' => $now, 'updated_at' => $now] + $data);
+        }
         $this->actingAs($admin)->post(route('admin.periods.activate', $this->ti))->assertSessionHasNoErrors();
         $this->flushSession();
         $this->post('/logout');
@@ -50,7 +62,7 @@ class ParallelPeriodTest extends TestCase
     public function test_lecturer_in_two_periods_switches_per_session_and_has_profile_per_period(): void
     {
         $lecturer = User::query()->where('email', 'dosen@gmail.com')->first();
-        // Profil disalin dari periode sumber, lalu diubah khusus periode TI
+        // Profil dosen per periode: diubah khusus periode TI tanpa memengaruhi periode SI
         $tiProfile = LecturerProfile::inPeriod($this->ti)->where('user_id', $lecturer->id)->firstOrFail();
         $tiProfile->update(['lecturer_code' => 'TIX', 'phone' => '089900001111']);
         $this->assertSame('RWL', LecturerProfile::inPeriod($this->si)->where('user_id', $lecturer->id)->value('lecturer_code'));

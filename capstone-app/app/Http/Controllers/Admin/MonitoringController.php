@@ -17,6 +17,7 @@ use App\Services\ScoreCalculator;
 use App\Services\TeamRegistration;
 use App\Support\Sorting;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -145,6 +146,8 @@ class MonitoringController extends Controller
             // Peran & Status disaring langsung di browser (data-filter-*), jadi semua dosen dikirim
             ->sortBy(fn ($r) => [$r['complete'], $r['lecturer']->name])
             ->values();
+        // Nomor WA tiap dosen (waNumber) dibaca dari profil periode: muat sekaligus, bukan satu query per dosen.
+        (new EloquentCollection($byLecturer->pluck('lecturer')->all()))->loadMissing('lecturerProfile');
 
         return view('admin.monitoring.assessments', [
             'period' => $period,

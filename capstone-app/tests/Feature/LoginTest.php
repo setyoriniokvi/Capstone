@@ -43,12 +43,11 @@ class LoginTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_demo_accounts_listed_only_when_dev_login_enabled(): void
+    public function test_demo_accounts_are_not_listed_on_login_page(): void
     {
-        config(['capstone.dev_login' => true]);
-        $this->get('/login')->assertOk()->assertSee('mahasiswa@gmail.com');
-
-        config(['capstone.dev_login' => false]);
-        $this->get('/login')->assertOk()->assertDontSee('mahasiswa@gmail.com');
+        foreach ([true, false] as $devLogin) {
+            config(['capstone.dev_login' => $devLogin]);
+            $this->get('/login')->assertOk()->assertDontSee('mahasiswa@gmail.com')->assertDontSee('adminprodi@gmail.com');
+        }
     }
 }

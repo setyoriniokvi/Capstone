@@ -244,10 +244,12 @@ Alpine.data('peerSlider', () => ({
     },
 }));
 
-// Tabel lebar yang digeser ke samping: tombol < / > langsung ke ujung kiri / kanan (x-ref="scroller").
+// Tabel lebar yang digeser ke samping: tombol < / > menggeser sekitar satu layar (x-ref="scroller").
 // Tombol hanya tampil bila masih ada sisi yang bisa dituju.
-// Bekukan kolom (x-scroll-pager freeze="N"): sel yang seluruhnya berada di N kolom pertama dibuat sticky di kiri.
-// Kolom dipetakan memakai colspan / rowspan, posisi kiri diukur dari tata letak tabel saat tidak dibekukan.
+// Bekukan kolom (semua x-scroll-pager, layar ≥ sm): kotak centang "Bekukan kolom" tampil bila tabel bisa digeser ke
+// samping; mencentangnya membuka popup pilihan kolom → Bekukan. Kolom terpilih dibuat sticky di kiri, berurutan rapat
+// (kolom yang tidak dipilih ikut tergeser di bawahnya). Kolom dipetakan memakai colspan / rowspan; lebar kolom diukur
+// dari tata letak tabel saat tidak dibekukan. freeze="N" = pilihan awal N kolom pertama.
 const FREEZE_WIDE = window.matchMedia('(min-width: 640px)');
 // Latar sel beku harus pekat agar isi kolom yang digeser tidak tembus: pakai latar sel / baris / bagian tabel pertama
 // yang pekat (latar transparan sebagian dilewati), bawaan warna surface.
@@ -263,7 +265,8 @@ function opaqueBackground(cell, stop) {
     }
     return 'var(--color-surface)';
 }
-function frozenCells(table, count) {
+// Peta sel tabel: tiap sel beserta kolom awal & lebar span-nya (colspan / rowspan diperhitungkan per bagian tabel)
+function tableGrid(table) {
     const cells = [];
     [table.tHead, ...table.tBodies, table.tFoot].filter(Boolean).forEach((section) => {
         const taken = [];
@@ -277,50 +280,116 @@ function frozenCells(table, count) {
                     taken[rr] ??= [];
                     for (let cc = col; cc < col + span; cc += 1) taken[rr][cc] = true;
                 }
-                if (col + span <= count) cells.push({ cell, edge: col + span === count });
+                cells.push({ cell, col, span, head: section === table.tHead });
                 col += span;
             });
         });
     });
     return cells;
 }
-const FREEZE_PREFIX = 'capstone.bekukan:';
+// Nama kolom untuk popup: teks judul (judul bertingkat digabung "·"); kolom tanpa teks → kotak centang / nomor kolom
+function tableColumns(table) {
+    const grid = tableGrid(table);
+    const count = grid.reduce((max, { col, span }) => Math.max(max, col + span), 0);
+    const names = Array.from({ length: count }, () => []);
+    grid.filter(({ head }) => head).forEach(({ cell, col, span }) => {
+        const text = cell.textContent.replace(/\s+/g, ' ').trim();
+        for (let c = col; c < col + span; c += 1) if (text && !names[c].includes(text)) names[c].push(text);
+    });
+    return names.map((parts, index) => {
+        if (parts.length) return { index, label: parts.join(' · ') };
+        const box = grid.find(({ col, span }) => col === index && span === 1)?.cell.querySelector('input[type=checkbox]');
+        return { index, label: box ? 'Kotak centang' : `Kolom ${index + 1}` };
+    });
+}
+const FREEZE_PREFIX = 'capstone.bekukan.v2:';
 Alpine.data('scrollPager', () => ({
     canLeft: false,
     canRight: false,
-    freeze: 0,
-    frozen: true,
+    overflows: false,
+    freezeWide: FREEZE_WIDE.matches,
+    frozenOn: false,
+    frozenCols: [],
+    freezeOpen: false,
+    freezeColumns: [],
     freezeKey: '',
     init() {
-        this.update();
-        this.freeze = Number(this.$el.dataset.freeze) || 0;
-        if (this.freeze) {
-            const index = [...document.querySelectorAll('[data-freeze]')].indexOf(this.$el);
-            this.freezeKey = `${FREEZE_PREFIX}${location.pathname}:${index}`;
-            try {
-                this.frozen = localStorage.getItem(this.freezeKey) !== '0';
-            } catch {
-                this.frozen = true;
+        const preset = Number(this.$el.dataset.freeze) || 0;
+        const index = [...document.querySelectorAll('[data-scroll-pager]')].indexOf(this.$el);
+        this.freezeKey = `${FREEZE_PREFIX}${location.pathname}:${index}`;
+        // Pilihan tersimpan (on + kolom); bawaan: freeze="N" → N kolom pertama langsung dibekukan
+        this.frozenCols = Array.from({ length: preset }, (_, i) => i);
+        this.frozenOn = preset > 0;
+        try {
+            const saved = JSON.parse(localStorage.getItem(this.freezeKey) || 'null');
+            if (saved && Array.isArray(saved.cols)) {
+                this.frozenCols = saved.cols.map(Number).filter((n) => Number.isInteger(n) && n >= 0);
+                this.frozenOn = Boolean(saved.on) && this.frozenCols.length > 0;
             }
-            this.$nextTick(() => this.applyFreeze());
-            FREEZE_WIDE.addEventListener('change', () => this.applyFreeze());
+        } catch {
+            // penyimpanan tidak tersedia / rusak: pakai bawaan
         }
+        this.update();
+        this.$nextTick(() => this.applyFreeze());
+        FREEZE_WIDE.addEventListener('change', () => {
+            this.freezeWide = FREEZE_WIDE.matches;
+            this.applyFreeze();
+        });
         const observer = new ResizeObserver(() => {
             this.update();
-            if (this.freeze) this.applyFreeze();
+            this.applyFreeze();
         });
         observer.observe(this.$refs.scroller);
         const table = this.$refs.scroller.querySelector('table');
-        if (this.freeze && table) observer.observe(table);
+        if (table) observer.observe(table);
     },
-    toggleFreeze(event) {
-        this.frozen = event.target.checked;
+    get showFreezeBar() {
+        return this.freezeWide && this.overflows;
+    },
+    get frozenSummary() {
+        return `${this.frozenCols.length} kolom dibekukan`;
+    },
+    get noneChosen() {
+        return !this.freezeColumns.some((column) => column.checked);
+    },
+    // Centang → popup pilih kolom (centang baru menyala setelah Bekukan); hapus centang → lepas kolom beku
+    toggleFreeze() {
+        if (this.frozenOn) {
+            this.frozenOn = false;
+            this.saveFreeze();
+            this.applyFreeze();
+        } else {
+            this.openFreeze();
+        }
+    },
+    openFreeze() {
+        const table = this.$refs.scroller.querySelector('table');
+        if (!table) return;
+        // Belum pernah memilih: kolom pertama tercentang sebagai saran
+        const chosen = new Set(this.frozenCols.length ? this.frozenCols : [0]);
+        this.freezeColumns = tableColumns(table).map((column) => ({ ...column, checked: chosen.has(column.index) }));
+        this.freezeOpen = true;
+    },
+    closeFreeze() {
+        this.freezeOpen = false;
+    },
+    pickColumn(event) {
+        const index = Number(event.target.value);
+        this.freezeColumns = this.freezeColumns.map((column) => (column.index === index ? { ...column, checked: event.target.checked } : column));
+    },
+    applyChoice() {
+        this.frozenCols = this.freezeColumns.filter((column) => column.checked).map((column) => column.index);
+        this.frozenOn = this.frozenCols.length > 0;
+        this.freezeOpen = false;
+        this.saveFreeze();
+        this.applyFreeze();
+    },
+    saveFreeze() {
         try {
-            localStorage.setItem(this.freezeKey, this.frozen ? '1' : '0');
+            localStorage.setItem(this.freezeKey, JSON.stringify({ on: this.frozenOn, cols: this.frozenCols }));
         } catch {
             // penyimpanan tidak tersedia: pilihan berlaku sampai halaman dimuat ulang
         }
-        this.applyFreeze();
     },
     applyFreeze() {
         const table = this.$refs.scroller.querySelector('table');
@@ -330,12 +399,23 @@ Alpine.data('scrollPager', () => ({
             cell.style.removeProperty('left');
             cell.style.removeProperty('--freeze-bg');
         });
-        const on = this.frozen && FREEZE_WIDE.matches;
+        const chosen = new Set(this.frozenCols);
+        const on = this.frozenOn && chosen.size > 0 && FREEZE_WIDE.matches;
         // border-separate saat dibekukan: garis tiap sel ikut membeku (border-collapse = garis milik tabel, isi tembus)
         table.classList.toggle('freeze-table', on);
         if (!on) return;
-        // Ukur dulu semua (tanpa sticky), baru terapkan — agar tidak memicu tata letak berulang
-        const cells = frozenCells(table, this.freeze).map(({ cell, edge }) => ({ cell, edge, left: cell.offsetLeft, bg: opaqueBackground(cell, table.parentElement) }));
+        // Ukur dulu semua (tanpa sticky), baru terapkan — agar tidak memicu tata letak berulang.
+        // Lebar kolom dari sel yang hanya menempati satu kolom; posisi kiri = jumlah lebar kolom beku di sebelah kirinya.
+        const grid = tableGrid(table);
+        const width = [];
+        grid.forEach(({ cell, col, span }) => {
+            if (span === 1 && width[col] === undefined) width[col] = cell.offsetWidth;
+        });
+        const last = Math.max(...chosen);
+        const offset = (col) => [...chosen].filter((c) => c < col).reduce((sum, c) => sum + (width[c] ?? 0), 0);
+        const cells = grid
+            .filter(({ col, span }) => Array.from({ length: span }, (_, i) => col + i).every((c) => chosen.has(c)))
+            .map(({ cell, col, span }) => ({ cell, edge: col + span - 1 === last, left: offset(col), bg: opaqueBackground(cell, table.parentElement) }));
         cells.forEach(({ cell, edge, left, bg }) => {
             cell.classList.add('freeze-cell');
             cell.classList.toggle('freeze-edge', edge);
@@ -347,6 +427,7 @@ Alpine.data('scrollPager', () => ({
         const el = this.$refs.scroller;
         this.canLeft = el.scrollLeft > 1;
         this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+        this.overflows = el.scrollWidth > el.clientWidth + 1;
     },
     // Geser sekitar satu layar tabel ke kiri / kanan
     left() {
@@ -931,7 +1012,7 @@ Alpine.data('rowSelection', () => ({
  * tombol "Buat Periode". Tanggal mulai & selesai terisi → Timeline muncul dan milestone dapat ditambah (modal);
  * milestone berjenis Dokumen → tersedia sebagai pilihan Folder Google Drive Database. Milestone dikirim sebagai JSON
  * (input draft_milestones), folder sebagai drive_folders[<kunci draf>]. Daftar & timeline digambar ulang lewat DOM
- * (build CSP Alpine tidak mengevaluasi ekspresi bebas). "Salin data master dari" menukar tabel jadwal penilaian.
+ * (build CSP Alpine tidak mengevaluasi ekspresi bebas). Tabel jadwal penilaian memakai set komponen bawaan.
  */
 const DRAFT_DATE = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const DRAFT_DAY = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -1010,7 +1091,8 @@ Alpine.data('periodDraft', () => ({
         return Math.min(this.weeks, Math.max(1, Math.floor(days / 7) + 1));
     },
 
-    // "Salin data master dari": tampilkan jadwal bentuk penilaian milik sumber terpilih saja.
+    // Jadwal bentuk penilaian data master bawaan (tbody data-source=""): atur input aktif / nonaktif sesuai tanda hapus.
+    // (Dulu ada pilihan sumber data master; kini selalu bawaan — tanpa #master_source nilainya "".)
     pickSource() {
         const select = this.$root.querySelector('#master_source');
         const value = select ? select.value : '';
@@ -1018,7 +1100,9 @@ Alpine.data('periodDraft', () => ({
             const own = group.dataset.source === value;
             group.hidden = !own;
             group.querySelectorAll('input').forEach((input) => {
-                input.disabled = !own;
+                // Baris yang ditandai dihapus: jadwalnya tidak dikirim, tanda removed_components[] dikirim (dan sebaliknya)
+                const removed = input.closest('tr')?.dataset.removed === 'true';
+                input.disabled = !own || (input.hasAttribute('data-removed-flag') ? !removed : removed);
             });
         });
     },
@@ -1327,6 +1411,20 @@ Alpine.data('draftComponents', () => ({
         this.items.push({ label: value('label'), roles, document_types: documentTypes, opens_at: opens, due_at: dueAt });
         this.close();
         this.render();
+    },
+    // Baris bentuk penilaian hasil salinan: Hapus ⇄ Batalkan hapus (dihapus dari periode baru saat Simpan)
+    toggleCopied(event) {
+        const button = event.currentTarget;
+        const row = button.closest('tr');
+        const removed = row.dataset.removed !== 'true';
+        row.dataset.removed = removed ? 'true' : 'false';
+        row.classList.toggle('opacity-60', removed);
+        row.querySelector('[data-copied-label]')?.classList.toggle('line-through', removed);
+        row.querySelectorAll('input').forEach((input) => {
+            input.disabled = input.hasAttribute('data-removed-flag') ? !removed : removed;
+        });
+        button.classList.toggle('text-bad-ink', !removed);
+        button.querySelector('[data-copied-action]').textContent = removed ? 'Batalkan hapus' : 'Hapus';
     },
     listClick(event) {
         const button = event.target.closest('[data-action=remove]');

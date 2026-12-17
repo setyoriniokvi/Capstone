@@ -4,7 +4,7 @@ Aplikasi web untuk mengelola siklus mata kuliah Capstone Design & Project selama
 
 ```
 Capstone/
-├── capstone-app/                 Aplikasi Laravel 11 (PHP 8.2+, Blade, Tailwind, Alpine)
+├── capstone-app/                 Aplikasi Laravel 12 (PHP 8.2+, Blade, Tailwind, Alpine)
 ├── n8n/
 │   └── capstone-reminder-workflow.json   Workflow n8n siap impor (pengingat email & WhatsApp)
 ├── .claude/skills/hallmark/      Skill desain anti "AI slop" (Nutlope/hallmark)
@@ -104,6 +104,8 @@ Beberapa periode boleh aktif bersamaan, sehingga tiap prodi bisa berjalan parale
 - **Profil dosen dibuat per periode:** kode dosen, NIP, peminatan, hak Pembimbing/Penguji, dan nomor WhatsApp. Email, nama, dan password tetap satu akun.
 
 ## Konfigurasi produksi
+
+Langkah pemasangan, update, rollback, backup, cron, dan daftar periksa go-live di Hostinger ada di [DEPLOY-HOSTINGER.md](DEPLOY-HOSTINGER.md). Template `.env` production: [`capstone-app/.env.production.example`](capstone-app/.env.production.example).
 
 | Kebutuhan | Variabel `.env` | Catatan |
 | --- | --- | --- |

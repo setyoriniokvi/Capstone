@@ -167,13 +167,13 @@ class MasterDataLogger
             $m instanceof LoadQuota => $m->lecturer_id
                 ? $this->lecturer($this->user($m->lecturer_id), 'Kuota Dosen')
                 : ['audience' => 'dosen', 'user' => null, 'label' => 'Kuota '.$m->scope.($m->category ? ' · '.$m->category : ''), 'entity' => 'Kuota Dosen'],
-            $m instanceof TeamLecturer => $this->lecturer($this->user($m->lecturer_id), 'Plotting', 'Tim '.$this->teamName($m->team_id).' · '.$m->role),
-            $m instanceof Assessment => $this->lecturer($this->user($m->assessor_id), 'Penilaian', 'Tim '.$this->teamName($m->team_id).' · '.$m->component),
+            $m instanceof TeamLecturer => $this->lecturer($this->user($m->lecturer_id), 'Plotting', Team::withPrefix($this->teamName($m->team_id)).' · '.$m->role),
+            $m instanceof Assessment => $this->lecturer($this->user($m->assessor_id), 'Penilaian', Team::withPrefix($this->teamName($m->team_id)).' · '.$m->component),
             $m instanceof AssessmentScore => $this->scoreSubject($m),
             $m instanceof Topic => $m->source === 'dosen'
                 ? $this->lecturer($this->user($m->lecturer_id), 'Topik Dosen', $m->title)
                 : $this->team($m->team_id, 'Topik Mandiri', $m->title),
-            $m instanceof Team => ['audience' => 'mahasiswa', 'user' => null, 'label' => 'Tim '.$m->name, 'entity' => 'Tim'],
+            $m instanceof Team => ['audience' => 'mahasiswa', 'user' => null, 'label' => Team::withPrefix($m->name), 'entity' => 'Tim'],
             $m instanceof TeamMember => $this->memberSubject($m),
             $m instanceof TopicApplication => $this->team($m->team_id, 'Pengajuan Topik', Topic::query()->whereKey($m->topic_id)->value('title')),
             $m instanceof Document => $this->team($m->team_id, 'Dokumen', $m->document_type),
@@ -191,7 +191,7 @@ class MasterDataLogger
 
     private function team(?int $teamId, string $entity, ?string $description = null): array
     {
-        return ['audience' => 'mahasiswa', 'user' => null, 'label' => 'Tim '.$this->teamName($teamId), 'entity' => $entity, 'description' => $description];
+        return ['audience' => 'mahasiswa', 'user' => null, 'label' => Team::withPrefix($this->teamName($teamId)), 'entity' => $entity, 'description' => $description];
     }
 
     private function memberSubject(TeamMember $m): array
@@ -199,7 +199,7 @@ class MasterDataLogger
         $user = $this->user($m->user_id);
 
         return ['audience' => 'mahasiswa', 'user' => $user, 'label' => $user ? $this->person($user) : '—', 'entity' => 'Anggota Tim',
-            'description' => 'Tim '.$this->teamName($m->team_id)];
+            'description' => Team::withPrefix($this->teamName($m->team_id))];
     }
 
     private function versionSubject(DocumentVersion $v): array
@@ -225,7 +225,7 @@ class MasterDataLogger
         }
 
         return $this->lecturer($this->user($assessment->assessor_id), 'Nilai Indikator',
-            'Tim '.$this->teamName($assessment->team_id).' · '.$assessment->component.' · '.(Indicator::query()->whereKey($s->indicator_id)->value('code') ?? 'indikator'));
+            Team::withPrefix($this->teamName($assessment->team_id)).' · '.$assessment->component.' · '.(Indicator::query()->whereKey($s->indicator_id)->value('code') ?? 'indikator'));
     }
 
     /** @return list<array{field: string, label: string, before: ?string, after: ?string}> */

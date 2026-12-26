@@ -15,7 +15,7 @@ class LogbookController extends StudentController
 {
     public function index(): View
     {
-        $team = $this->team()?->load(['supervisor.lecturer', 'logbooks.author', 'logbooks.reviewer', 'logbooks.histories.actor']);
+        $team = $this->team()?->load(['supervisor.lecturer', 'logbooks.author', 'logbooks.reviewer']);
 
         return view('mahasiswa.logbooks', [
             'team' => $team,

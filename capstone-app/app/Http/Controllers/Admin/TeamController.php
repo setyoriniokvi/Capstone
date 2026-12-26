@@ -46,7 +46,7 @@ class TeamController extends Controller
         // Tim yang diminta lewat ?tim= tetapi tidak tampil di halaman/filter ini tetap dibuka detailnya.
         $openTeam = $request->integer('tim');
         $extraTeam = $openTeam && ! $pending->contains('id', $openTeam)
-            ? Team::query()->with(['members' => fn ($m) => $m->orderByDesc('is_leader'), 'members.user'])->find($openTeam) : null;
+            ? $base()->find($openTeam) : null;
 
         return view('admin.teams.index', [
             'pending' => $pending,
@@ -84,7 +84,7 @@ class TeamController extends Controller
         $screening->apply($team);
         ActivityLog::record('admin_create_team', $team);
 
-        return MasterDataReturn::or($request, redirect()->route('admin.teams.index', ['tim' => $team->id]))->with('status', "Tim {$team->name} ditambahkan dan menunggu validasi.");
+        return MasterDataReturn::or($request, redirect()->route('admin.teams.index', ['tim' => $team->id]))->with('status', Team::withPrefix($team->name).' ditambahkan dan menunggu validasi.');
     }
 
     /**
@@ -105,7 +105,7 @@ class TeamController extends Controller
         $screening->apply($team->fresh());
         ActivityLog::record('admin_update_team', $team);
 
-        return MasterDataReturn::or($request, $this->returnToTeam($team))->with('status', "Tim {$team->name} diperbarui.");
+        return MasterDataReturn::or($request, $this->returnToTeam($team))->with('status', Team::withPrefix($team->name).' diperbarui.');
     }
 
     /** Hapus tim beserta seluruh datanya (anggota, topik, dokumen, log bimbingan, nilai); akun mahasiswa tetap ada. */
@@ -118,7 +118,7 @@ class TeamController extends Controller
         });
         Storage::disk('local')->deleteDirectory("registrations/{$team->id}");
 
-        return $this->returnToTeam(null)->with('status', "Tim {$name} dihapus.");
+        return $this->returnToTeam(null)->with('status', Team::withPrefix($name).' dihapus.');
     }
 
     public function decide(Request $request, Team $team, QrService $qr, TeamRegistration $registration): RedirectResponse
@@ -158,7 +158,7 @@ class TeamController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
         ], ['teams.required' => 'Pilih minimal satu tim.']);
 
-        $teams = Team::query()->whereIn('id', $data['teams'])->where('status', 'menunggu')->orderBy('name')->get();
+        $teams = Team::query()->where('period_id', Period::workspace()?->id)->whereIn('id', $data['teams'])->where('status', 'menunggu')->orderBy('name')->get();
         if ($teams->isEmpty()) {
             return back()->withErrors(['team' => 'Tidak ada tim terpilih yang menunggu keputusan.']);
         }

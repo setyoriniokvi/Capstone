@@ -85,6 +85,18 @@ class DocumentTest extends DemoTestCase
         $this->assertFalse(Schema::hasColumn('documents', 'is_late'));
     }
 
+    public function test_every_document_milestone_matches_the_default_deadline_filter(): void
+    {
+        $period = Team::query()->where('name', 'Tim Arunika')->first()->period;
+        $total = $period->milestones()->where('kind', 'dokumen')->count();
+        $this->assertGreaterThan(1, $total);
+
+        $html = $this->actingAs($this->user('mahasiswa2@gmail.com'))->get(route('mahasiswa.documents.index'))->assertOk()->getContent();
+
+        // Pilihan bawaan "Semua" harus cocok dengan seluruh milestone, bukan hanya yang pertama
+        $this->assertSame($total, preg_match_all('/data-filter-rentang="semua[^"]*"/', $html));
+    }
+
     public function test_drive_sync_updates_same_file_and_records_failures(): void
     {
         config(['capstone.drive.enabled' => true]);

@@ -66,6 +66,7 @@ Kredensial WhatsApp, email, dan Google Drive berlaku untuk semua periode (`Model
 | `resources/views/{admin,dosen,mahasiswa,auth}` | Halaman per peran. File berawalan `_` adalah potongan halaman |
 | `resources/views/shared` | Potongan yang dipakai lebih dari satu peran |
 | `resources/views/components` | Komponen `<x-…>`: tabel, modal, kartu, pager |
+| `lang/id` | Pesan validasi bahasa Indonesia dan nama isian yang tampil di pesan |
 | `resources/css` | `tokens.css` (warna, ukuran) dan `app.css` |
 | `resources/js` | `app.js` hanya mengimpor modul: `layout/`, `components/`, `tables/`, `pages/`, `support/` |
 

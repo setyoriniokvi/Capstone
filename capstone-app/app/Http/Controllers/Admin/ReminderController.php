@@ -134,18 +134,23 @@ class ReminderController extends Controller
         return $sent ? $response->with('status', 'Pesan uji terkirim ke '.implode(' dan ', $sent).'.') : $response;
     }
 
-    public function retry(ReminderDispatch $dispatch, ReminderSender $sender): RedirectResponse
+    public function retry(ReminderDispatch $dispatch, ReminderQueue $queue, ReminderSender $sender): RedirectResponse
     {
         if (! in_array($dispatch->status, ['gagal', 'dibatalkan'], true) || $dispatch->recipient === '') {
             return back()->withErrors(['dispatch' => 'Pengiriman ini tidak dapat diulang. Pastikan kontak dosen sudah terisi.']);
         }
-        $dispatch->update(['status' => 'antre', 'attempts' => 0, 'last_error' => null]);
-        if (! $sender->enabled()) {
-            return back()->with('status', 'Pengiriman dimasukkan kembali ke antrean.');
+        $queue->requeue($dispatch);
+        if ($sender->enabled()) {
+            $sender->sendQueued();
         }
-        $result = $sender->sendQueued();
 
-        return back()->with('status', $result['failed'] ? 'Pengiriman ulang gagal. Lihat kolom Status.' : 'Pengiriman ulang berhasil.');
+        // Pesan mengikuti hasil pengiriman ini, bukan seluruh antrean
+        return back()->with('status', match ($dispatch->refresh()->status) {
+            'terkirim' => 'Pengiriman ulang berhasil.',
+            'gagal' => 'Pengiriman ulang gagal. Lihat kolom Status.',
+            'dibatalkan' => 'Tidak dikirim. '.$dispatch->last_error,
+            default => 'Pengiriman dimasukkan kembali ke antrean.',
+        });
     }
 
     /** Isian Tambah / Ubah: jenis deadline (penilaian per bentuk penilaian), jam sebelum deadline, media, pesan — wajib semua. */

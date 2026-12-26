@@ -57,6 +57,12 @@ class Team extends Model
         return $q->where('period_id', $period->id)->where('status', 'diterima');
     }
 
+    /** Nama berawalan "Tim" untuk kalimat, tanpa mengulangnya bila nama tim memang diawali "Tim". */
+    public static function withPrefix(string $name): string
+    {
+        return preg_match('/^tim\b/i', $name) ? $name : "Tim {$name}";
+    }
+
     public function leader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'leader_id');

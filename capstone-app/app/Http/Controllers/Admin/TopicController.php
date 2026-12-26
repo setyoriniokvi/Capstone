@@ -12,6 +12,7 @@ use App\Services\TopicService;
 use App\Support\MasterDataReturn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -67,7 +68,7 @@ class TopicController extends Controller
             'topics.*' => ['integer', 'distinct'],
         ], ['topics.required' => 'Pilih minimal satu topik.']);
 
-        $selected = Topic::query()->whereIn('id', $data['topics'])->where('status', 'menunggu')->get();
+        $selected = $this->awaitingInWorkspace($data['topics']);
         if ($selected->isEmpty()) {
             return back()->withErrors(['topic' => 'Tidak ada topik terpilih yang menunggu keputusan.']);
         }
@@ -85,7 +86,7 @@ class TopicController extends Controller
             'notes' => ['required', 'string', 'max:2000'],
         ], ['topics.required' => 'Pilih minimal satu topik.', 'notes.required' => 'Alasan penolakan wajib diisi.']);
 
-        $selected = Topic::query()->whereIn('id', $data['topics'])->where('status', 'menunggu')->get();
+        $selected = $this->awaitingInWorkspace($data['topics']);
         if ($selected->isEmpty()) {
             return back()->withErrors(['topic' => 'Tidak ada topik terpilih yang menunggu keputusan.']);
         }
@@ -110,6 +111,12 @@ class TopicController extends Controller
             'Topik mengandung kata kunci terlarang: '.implode(', ', $topic->keyword_hits).'.', $request->user()));
 
         return back()->with('status', $flagged->count().' topik ber-flag kata kunci terlarang ditolak.');
+    }
+
+    /** Topik terpilih yang menunggu keputusan di periode yang dibuka; id milik periode lain diabaikan. */
+    private function awaitingInWorkspace(array $ids): Collection
+    {
+        return Topic::query()->where('period_id', Period::workspace()?->id)->whereIn('id', $ids)->where('status', 'menunggu')->get();
     }
 
     /** Admin menambah topik ke bank topik dosen (langsung terbit) atas nama dosen pengusul. */

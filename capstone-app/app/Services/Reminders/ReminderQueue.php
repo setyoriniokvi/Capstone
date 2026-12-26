@@ -194,9 +194,23 @@ class ReminderQueue
             : ['status' => 'gagal', 'last_error' => mb_substr((string) $error, 0, 1000)]);
     }
 
+    /** Kirim ulang dari awal, ke kontak dosen yang terbaru (nomor / email bisa sudah dibetulkan sejak gagal). */
+    public function requeue(ReminderDispatch $dispatch): void
+    {
+        $dispatch->update([
+            'status' => 'antre', 'attempts' => 0, 'last_error' => null,
+            'recipient' => $this->recipient($dispatch->lecturer, $dispatch->channel) ?: $dispatch->recipient,
+        ]);
+    }
+
+    private function recipient(User $lecturer, string $channel): string
+    {
+        return $channel === 'email' ? (string) $lecturer->email : (string) PhoneNumber::international($lecturer->waNumber());
+    }
+
     private function dispatchAttributes(array $job, string $channel, string $trigger, ?int $ruleId, ?User $admin = null, ?string $template = null): array
     {
-        $recipient = $channel === 'email' ? (string) $job['lecturer']->email : PhoneNumber::international($job['lecturer']->waNumber());
+        $recipient = $this->recipient($job['lecturer'], $channel);
 
         return [
             'period_id' => PeriodContext::id(),

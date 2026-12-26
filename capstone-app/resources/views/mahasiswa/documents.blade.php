@@ -47,10 +47,10 @@
                             @endphp
                             @php
                                 // Rentang deadline: "semua" selalu; "7" / "30" bila deadline antara sekarang dan 7 / 30 hari ke depan
-                                $ranges = collect($ranges)->keys()
+                                $itemRanges = collect($ranges)->keys()
                                     ->filter(fn ($key) => $key === 'semua' || $m->due_at->between(now(), now()->addDays((int) $key)))->implode('|');
                             @endphp
-                            <li x-data="disclosure" data-filter-item data-filter-rentang="{{ $ranges }}" class="grid gap-x-5 gap-y-4 py-5 sm:grid-cols-[2.5rem_minmax(0,1fr)_16rem]">
+                            <li x-data="disclosure" data-filter-item data-filter-rentang="{{ $itemRanges }}" class="grid gap-x-5 gap-y-4 py-5 sm:grid-cols-[2.5rem_minmax(0,1fr)_16rem]">
                                 <span class="hidden h-10 w-10 place-items-center rounded-lg {{ $doc ? 'bg-ok-tint text-ok-ink' : 'bg-brand-wash text-brand' }} sm:grid" aria-hidden="true">
                                     @if ($doc)<x-heroicon-o-document-check class="h-6 w-6" />@else<x-heroicon-o-document-arrow-up class="h-6 w-6" />@endif
                                 </span>

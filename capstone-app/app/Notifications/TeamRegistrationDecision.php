@@ -41,7 +41,7 @@ class TeamRegistrationDecision extends Notification
             return $this->withTeammates($mail, $this->team, $notifiable)->line('Silakan lakukan registrasi ulang.');
         }
 
-        $mail->subject('Tim '.$this->team->name.' diterima')
+        $mail->subject(Team::withPrefix($this->team->name).' diterima')
             ->line("Selamat! Registrasi tim {$this->team->name} telah diterima admin Capstone.");
         $this->withTeammates($mail, $this->team, $notifiable);
 

@@ -15,6 +15,7 @@ use App\Models\Topic;
 use App\Models\TopicApplication;
 use App\Models\User;
 use App\Notifications\SystemNotice;
+use App\Support\PeriodContext;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -36,10 +37,10 @@ class TopicService
             ->all();
     }
 
-    /** Periksa ulang topik yang masih menunggu approval setelah daftar kata kunci terlarang jenis topik itu berubah. */
+    /** Periksa ulang topik periode konteks yang masih menunggu approval setelah daftar kata kunci terlarang jenis topik itu berubah. */
     public function refreshKeywordHits(string $source): int
     {
-        $topics = Topic::query()->where('source', $source)->where('status', 'menunggu')->get();
+        $topics = Topic::query()->where('period_id', PeriodContext::id())->where('source', $source)->where('status', 'menunggu')->get();
         foreach ($topics as $topic) {
             $topic->update(['keyword_hits' => $this->keywordHits($topic->title.' '.$topic->description, $source)]);
         }

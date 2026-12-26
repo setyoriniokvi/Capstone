@@ -234,7 +234,7 @@ class MasterDataController extends Controller
     {
         $period = $this->period();
         $team = $this->chosenTeam($request, $period);
-        $data = $this->validatedLogbook($request);
+        $data = $this->validatedLogbook($request) + $this->reviewer($request);
         $logbook = DB::transaction(fn () => $team->logbooks()->create($data + [
             'session_no' => (int) $team->logbooks()->max('session_no') + 1,
             'created_by' => $team->leader_id ?? $request->user()->id,
@@ -248,7 +248,9 @@ class MasterDataController extends Controller
     public function updateLogbook(Request $request, Logbook $logbook): RedirectResponse
     {
         $this->ownTeam($logbook->team);
-        $logbook->update($this->validatedLogbook($request));
+        $data = $this->validatedLogbook($request);
+        // Membetulkan catatan tidak mengganti dosen yang menyetujui; penilai hanya berubah bila statusnya diubah
+        $logbook->update($data + ($data['status'] === $logbook->status ? [] : $this->reviewer($request)));
         $logbook->snapshot('diubah', $request->user());
         ActivityLog::record('master_update_logbook', $logbook);
 
@@ -257,17 +259,21 @@ class MasterDataController extends Controller
 
     private function validatedLogbook(Request $request): array
     {
-        $data = $request->validate([
+        return $request->validate([
             'session_date' => ['required', 'date'],
             'activity' => ['required', 'string', 'max:3000'],
             'notes' => ['nullable', 'string', 'max:3000'],
             'status' => ['required', Rule::in(array_keys(Logbook::STATUSES))],
             'feedback' => ['nullable', 'string', 'max:3000'],
         ], ['activity.required' => 'Isi catatan bimbingan.']);
-        $data['reviewed_by'] = $data['status'] === 'menunggu' ? null : $request->user()->id;
-        $data['reviewed_at'] = $data['status'] === 'menunggu' ? null : now();
+    }
 
-        return $data;
+    /** Penilai log menurut status yang dikirim: belum ada saat menunggu, selain itu admin yang mengubahnya. */
+    private function reviewer(Request $request): array
+    {
+        $waiting = $request->input('status') === 'menunggu';
+
+        return ['reviewed_by' => $waiting ? null : $request->user()->id, 'reviewed_at' => $waiting ? null : now()];
     }
 
     /* ---------------------------------------------------------------- Dokumen */
@@ -300,8 +306,13 @@ class MasterDataController extends Controller
             'review_status' => ['required', Rule::in(array_keys(Document::REVIEW_STATUSES))],
             'feedback' => ['nullable', 'string', 'max:3000'],
         ]);
-        $hasFeedback = filled($data['feedback'] ?? null);
-        $document->update($data + ['feedback_by' => $hasFeedback ? $request->user()->id : null, 'feedback_at' => $hasFeedback ? now() : null]);
+        // Penulis feedback hanya berganti bila isi feedback-nya diubah
+        $document->fill($data);
+        if ($document->isDirty('feedback')) {
+            $written = filled($document->feedback);
+            $document->fill(['feedback_by' => $written ? $request->user()->id : null, 'feedback_at' => $written ? now() : null]);
+        }
+        $document->save();
         ActivityLog::record('master_update_document', $document);
 
         return back()->with('status', $document->displayName().' diperbarui.');

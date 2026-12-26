@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\PeerAspect;
 use App\Models\PeerReview;
+use App\Support\PeriodContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +59,9 @@ class PeerRubricController extends Controller
         $aspects = PeerAspect::query()->whereIn('id', $data['ids'])->get();
 
         DB::transaction(function () use ($aspects) {
-            PeerReview::query()->whereIn('aspect', $aspects->pluck('key'))->delete();
+            // Kunci aspek yang sama dipakai juga oleh periode lain: hanya isian tim periode ini yang dihapus
+            PeerReview::query()->whereIn('aspect', $aspects->pluck('key'))
+                ->whereHas('team', fn ($q) => $q->where('period_id', PeriodContext::id()))->delete();
             PeerAspect::query()->whereKey($aspects->modelKeys())->delete();
         });
 

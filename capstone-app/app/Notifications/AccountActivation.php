@@ -28,7 +28,7 @@ class AccountActivation extends Notification
         $mail = (new MailMessage)
             ->subject('Atur password akun Capstone Anda')
             ->greeting('Halo, '.$notifiable->name)
-            ->line("Tim {$this->team->name} sudah diterima admin Capstone. Atur password untuk masuk dengan email {$notifiable->email}.");
+            ->line(Team::withPrefix($this->team->name)." sudah diterima admin Capstone. Atur password untuk masuk dengan email {$notifiable->email}.");
 
         return $this->withPasswordSetup($this->withTeammates($mail, $this->team, $notifiable), $notifiable);
     }

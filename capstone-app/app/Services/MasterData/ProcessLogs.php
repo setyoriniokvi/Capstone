@@ -22,11 +22,14 @@ use Illuminate\Support\Collection;
  */
 class ProcessLogs
 {
+    /** Id tim periode ini, dibaca sekali untuk semua kartu log. */
+    private ?Collection $teamIds = null;
+
     public function __construct(private readonly Period $period) {}
 
     private function teamIds(): Collection
     {
-        return Team::query()->where('period_id', $this->period->id)->pluck('id');
+        return $this->teamIds ??= Team::query()->where('period_id', $this->period->id)->pluck('id');
     }
 
     private static function time($date): ?string
@@ -233,13 +236,6 @@ class ProcessLogs
     {
         return Assessment::query()->whereIn('team_id', $this->teamIds())->with('team', 'assessor', 'scores')->get()
             ->map(function (Assessment $a) use ($calculator) {
-                $indicators = $calculator->indicatorsFor($a->component);
-                $points = $a->scores->sum(function ($score) use ($indicators, $calculator, $a) {
-                    $indicator = $indicators->firstWhere('id', $score->indicator_id);
-
-                    return $indicator ? $calculator->indicatorValue($indicator, $a->component, $score->score, (float) $score->factor) : 0;
-                });
-
                 return [
                     'lecturer' => $a->assessor?->name ?? '—',
                     'team' => $a->team?->name ?? '—',
@@ -247,10 +243,10 @@ class ProcessLogs
                     'componentLabel' => $a->componentLabel(),
                     'role' => $a->assessor_role,
                     'status' => $a->status,
-                    'points' => round($points, 2),
-                    'max' => round($indicators->sum(fn ($i) => $i->weightFor($a->component)), 2),
+                    'points' => round($calculator->assessmentPoints($a), 2),
+                    'max' => $calculator->maxPoints($a->component),
                     'scored' => $a->scores->count(),
-                    'indicators' => $indicators->count(),
+                    'indicators' => $calculator->indicatorsFor($a->component)->count(),
                     'channel' => $a->channel,
                     'time' => $a->submitted_at ?? $a->updated_at,
                 ];

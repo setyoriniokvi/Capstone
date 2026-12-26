@@ -425,7 +425,9 @@ class ShowcaseSeeder extends Seeder
                 'team_id' => $team->id, 'session_no' => $i, 'session_date' => min($date, now()->subDay())->toDateString(),
                 'activity' => "Sesi {$i}: ".$activities[($i - 1) % count($activities)].'.', 'responsible_person' => $author->name,
                 'output' => "Notulen dan tindak lanjut sesi {$i}.", 'notes' => 'https://example.com/notulen-'.Str::slug($team->name)."-{$i}",
-                'status' => $status, 'feedback' => match ($status) { 'revisi' => 'Lengkapi bukti notulen dan tanda tangan problem owner.', 'disetujui' => 'Disetujui. Lanjutkan sesuai rencana kerja.', default => null },
+                'status' => $status, 'feedback' => match ($status) {
+                    'revisi' => 'Lengkapi bukti notulen dan tanda tangan problem owner.', 'disetujui' => 'Disetujui. Lanjutkan sesuai rencana kerja.', default => null
+                },
                 'reviewed_by' => $status === 'menunggu' ? null : $lecturer->id, 'reviewed_at' => $status === 'menunggu' ? null : min($date->copy()->addDay(), now()),
                 'created_by' => $author->id,
             ]);

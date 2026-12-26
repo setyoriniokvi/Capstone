@@ -16,7 +16,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * F18 — ekspor rekap nilai, satu baris per mahasiswa:
- * - toIgadis: format template iGadis (sheet "Indikator Draft -> Igadis"): COURSEID · SUBJECTCODE · CLASS · STUDENTID ·
+ * - toIgadis(): format template iGadis (sheet "Indikator Draft -> Igadis"): COURSEID · SUBJECTCODE · CLASS · STUDENTID ·
  *   OLDSTUDENTID · FULLNAME (CLASS = kelas mahasiswa; digabung 4 baris), lalu satu kolom per bentuk penilaian × CLO
  *   berbobot dengan judul 4 baris: bentuk penilaian (digabung) · CLO capstone · CLO iGadis (PLOxx-CLOyy) · bobot (%).
  *   Isi = nilai 0–100 (Σ nilai indikator ÷ bobot kolom × 100), dikali skala Penyesuaian Nilai bila ada; kolom terakhir
@@ -24,6 +24,12 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  */
 class RecapExporter
 {
+    /** Baris judul ekspor iGadis: bentuk penilaian · CLO capstone · CLO iGadis · bobot; data mulai baris berikutnya. */
+    public const IGADIS_HEADER_ROWS = 4;
+
+    /** Kolom identitas di kiri kolom nilai; tanpa data di sistem dibiarkan kosong. */
+    private const IDENTITY_COLUMNS = ['COURSEID', 'SUBJECTCODE', 'CLASS', 'STUDENTID', 'OLDSTUDENTID', 'FULLNAME'];
+
     public function __construct(private readonly ScoreCalculator $calculator) {}
 
     /** Kelas mahasiswa anggota tim diterima pada periode ini (pilihan popup Ekspor iGadis dosen), urut nama kelas. */
@@ -48,50 +54,63 @@ class RecapExporter
     public function toIgadis(Collection $results): string
     {
         $columns = $this->igadisColumns();
-        $fixed = ['COURSEID', 'SUBJECTCODE', 'CLASS', 'STUDENTID', 'OLDSTUDENTID', 'FULLNAME'];
-        $first = count($fixed) + 1;                       // kolom nilai pertama (G)
+        $first = count(self::IDENTITY_COLUMNS) + 1;       // kolom nilai pertama (G)
         $totalCol = $first + count($columns);             // kolom NA (rumus total)
-        $letter = fn (int $index) => Coordinate::stringFromColumnIndex($index);
-        $head = self::IGADIS_HEADER_ROWS;
 
         $sheet = (new Spreadsheet)->getActiveSheet();
         $sheet->setTitle('Nilai Capstone');
+        $this->writeHeader($sheet, $columns, $first, $totalCol);
+        $lastRow = $this->writeRows($sheet, $results, $columns, $first, $totalCol);
+        $this->styleIgadis($sheet, $totalCol, $first, $lastRow);
 
-        // Baris 1–4: identitas digabung 4 baris; kolom nilai = bentuk penilaian (digabung) · CLO · CLO iGadis · bobot
-        foreach ($fixed as $i => $title) {
-            $col = $letter($i + 1);
+        return $this->save($sheet);
+    }
+
+    /** Baris 1–4: identitas digabung 4 baris; kolom nilai = bentuk penilaian (digabung) · CLO · CLO iGadis · bobot. */
+    private function writeHeader(Worksheet $sheet, array $columns, int $first, int $totalCol): void
+    {
+        $head = self::IGADIS_HEADER_ROWS;
+        foreach (self::IDENTITY_COLUMNS as $i => $title) {
+            $col = Coordinate::stringFromColumnIndex($i + 1);
             $sheet->setCellValue("{$col}1", $title);
             $sheet->mergeCells("{$col}1:{$col}{$head}");
         }
         $start = $first;
         foreach (collect($columns)->groupBy('component') as $group) {
-            $sheet->setCellValue($letter($start).'1', $group->first()['label']);
+            $from = Coordinate::stringFromColumnIndex($start);
+            $sheet->setCellValue("{$from}1", $group->first()['label']);
             if ($group->count() > 1) {
-                $sheet->mergeCells($letter($start).'1:'.$letter($start + $group->count() - 1).'1');
+                $sheet->mergeCells("{$from}1:".Coordinate::stringFromColumnIndex($start + $group->count() - 1).'1');
             }
             $start += $group->count();
         }
         foreach ($columns as $i => $column) {
-            $col = $letter($first + $i);
+            $col = Coordinate::stringFromColumnIndex($first + $i);
             $sheet->setCellValue("{$col}2", $column['clo']);
             $sheet->setCellValue("{$col}3", $column['igadis'] ?? '');
             $sheet->setCellValue("{$col}{$head}", $column['weight']);
         }
-        $na = $letter($totalCol);
+        $na = Coordinate::stringFromColumnIndex($totalCol);
         $sheet->setCellValue("{$na}1", 'NA');
         $sheet->mergeCells("{$na}1:{$na}".($head - 1));
         $sheet->setCellValue("{$na}{$head}", array_sum(array_column($columns, 'weight')));
+    }
 
-        $line = $head + 1;
+    /** Satu baris per mahasiswa; NA = rumus Σ nilai × bobot. @return int baris terakhir yang terisi */
+    private function writeRows(Worksheet $sheet, Collection $results, array $columns, int $first, int $totalCol): int
+    {
+        $na = Coordinate::stringFromColumnIndex($totalCol);
+        $line = self::IGADIS_HEADER_ROWS;
         foreach ($results as $result) {
             foreach ($result['rows'] as $row) {
+                $line++;
                 $sheet->setCellValue("C{$line}", $row['student']->class_name);
                 $sheet->setCellValueExplicit("D{$line}", (string) $row['student']->nim, DataType::TYPE_STRING);
                 $sheet->setCellValue("F{$line}", $row['student']->name);
 
                 $terms = [];
                 foreach ($columns as $i => $column) {
-                    $col = $letter($first + $i);
+                    $col = Coordinate::stringFromColumnIndex($first + $i);
                     $value = $this->cellValue($result, $row, $column);
                     if ($value !== null) {
                         $sheet->setCellValue("{$col}{$line}", $value['value']);
@@ -101,17 +120,11 @@ class RecapExporter
                 if ($terms) {
                     $sheet->setCellValue("{$na}{$line}", '=('.implode('+', $terms).')');
                 }
-                $line++;
             }
         }
 
-        $this->styleIgadis($sheet, $totalCol, $first, $line - 1);
-
-        return $this->save($sheet);
+        return $line;
     }
-
-    /** Baris judul ekspor iGadis: bentuk penilaian · CLO capstone · CLO iGadis · bobot; data mulai baris berikutnya. */
-    public const IGADIS_HEADER_ROWS = 4;
 
     /**
      * Nilai satu kolom iGadis (0–100) untuk satu mahasiswa, atau null bila bentuk penilaian itu belum lengkap

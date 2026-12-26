@@ -283,7 +283,7 @@ class TeamRegistration
      */
     public function notifyDecision(Team $team, bool $approved, ?string $notes): array
     {
-        MailSettings::apply($team->period_id);
+        MailSettings::apply();
 
         return $this->mail($team->activeUsers()->get(), fn () => new TeamRegistrationDecision($team, $approved, $notes));
     }
@@ -293,7 +293,7 @@ class TeamRegistration
     {
         $pending = $team->activeUsers()->get()->filter(fn (User $u) => $u->awaitingActivation());
 
-        MailSettings::apply($team->period_id);
+        MailSettings::apply();
 
         return $this->mail($pending, fn () => new AccountActivation($team));
     }

@@ -24,7 +24,7 @@ class PeriodObserver
 
     public function saved(Period $period): void
     {
-        app()->forgetInstance('period.row'); // memo PeriodContext::remembered() tidak boleh memegang data lama
+        PeriodContext::forgetRow();
         if ($period->wasChanged('is_active') || $period->wasRecentlyCreated) {
             PeriodContext::refresh(periodsChanged: true);
         }
@@ -32,6 +32,6 @@ class PeriodObserver
 
     public function deleted(Period $period): void
     {
-        app()->forgetInstance('period.row');
+        PeriodContext::forgetRow();
     }
 }

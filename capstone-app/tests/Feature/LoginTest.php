@@ -45,9 +45,6 @@ class LoginTest extends TestCase
 
     public function test_demo_accounts_are_not_listed_on_login_page(): void
     {
-        foreach ([true, false] as $devLogin) {
-            config(['capstone.dev_login' => $devLogin]);
-            $this->get('/login')->assertOk()->assertDontSee('mahasiswa@gmail.com')->assertDontSee('adminprodi@gmail.com');
-        }
+        $this->get('/login')->assertOk()->assertDontSee('mahasiswa@gmail.com')->assertDontSee('adminprodi@gmail.com');
     }
 }

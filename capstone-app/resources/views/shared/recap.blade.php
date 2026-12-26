@@ -1,55 +1,30 @@
 {{-- F18 — Rekap Penilaian admin (dosen mengekspor iGadis per kelas lewat tombol di halaman Penilaian). Langkah kedua setelah Raw Data Penilaian: nilai per
      bentuk penilaian × CLO seperti sheet "Indikator Draft -> Igadis", sekaligus pengambilan data untuk iGadis (Ekspor iGadis).
-     Atas tabel: [Kelas] (dosen kelas: menyaring langsung di browser; Ekspor iGadis aktif setelah kelas dipilih) · Cari · Sort (langsung di browser) dan jumlah tim lengkap.
+     Atas tabel: Cari · Sort (langsung di browser).
      Tabel: NIM | Nama | Kelas | Nama Tim | bentuk penilaian × CLO (judul 4 baris: bentuk penilaian · CLO capstone · CLO iGadis
      · bobot %; isi = nilai 0–100 = Σ nilai indikator ÷ bobot kolom × 100, "-" bila bentuk penilaian itu belum lengkap) |
      NA (rata tengah). Penyesuaian Nilai pembimbing: NA = nilai disesuaikan (nilai sistem di bawahnya), kolom diskalakan proporsional.
      Bawah: "Tampilkan [10] data" (10 / 25 / 50 / 100 / Semua) + ‹ 1 2 3 › (Alpine "bulkApproval").
      Hanya tombol Ekspor iGadis; tanpa jumlah tim lengkap & daftar komponen yang belum. Indeks cukup di iGadis.
-     Butuh $results, $columns, $exportRoute; opsional $classes + $class (filter kelas dosen kelas). --}}
+     Butuh $results, $columns, $exporter (RecapExporter). --}}
 @php
-    $classes ??= null;
-    $class ??= null;
-    $needsClass = $classes !== null && $class === null;
-    $exportBase = route($exportRoute, ['mode' => 'igadis']);
     $greenHead = 'bg-brand-tint [&_th]:border-rule [&_th]:py-2.5 [&_th]:text-sm [&_th]:font-semibold [&_th]:text-brand-deep';
     $groups = $columns->groupBy('component');
     $pct = fn ($w) => rtrim(rtrim(number_format($w, 2, ',', ''), '0'), ',');
     $num = fn ($v) => number_format((float) $v, 2, ',', '');
-    $exporter = app(\App\Services\RecapExporter::class);
-    $exportParams = array_filter(['mode' => 'igadis', 'kelas' => $class]);
-    $pageTitle = $classes !== null ? 'Rekap Nilai Kelas' : 'Rekap Penilaian';
 @endphp
-<x-layouts.app :title="$pageTitle">
-    <x-page-head :title="$pageTitle" :lede="$classes !== null
-        ? 'Pilih kelas, lalu unduh nilainya dalam format template iGadis. Nilai per bentuk penilaian dan CLO dihitung otomatis dari penilaian final dosen dan peer review.'
-        : null">
+<x-layouts.app title="Rekap Penilaian">
+    <x-page-head title="Rekap Penilaian">
         <x-slot:actions>
-            @if ($classes !== null)
-                {{-- Dosen kelas: tautan mengikuti pilihan Kelas (data-filter-link), nonaktif sampai kelas dipilih --}}
-                <a download href="{{ route($exportRoute, $exportParams) }}" data-filter-link="kelas" data-href="{{ $exportBase }}" class="btn btn-secondary {{ $needsClass ? 'pointer-events-none opacity-50' : '' }}"
-                   @if ($needsClass) aria-disabled="true" @endif title="Pilih kelas, lalu unduh format template iGadis"><x-heroicon-o-arrow-down-tray class="h-5 w-5" />Ekspor iGadis</a>
-            @else
-                <a download href="{{ route($exportRoute, $exportParams) }}" class="btn btn-secondary" title="Format template iGadis; nilai yang belum lengkap dikosongkan"><x-heroicon-o-arrow-down-tray class="h-5 w-5" />Ekspor iGadis</a>
-            @endif
+            <a download href="{{ route('admin.recap.export') }}" class="btn btn-secondary" title="Format template iGadis; nilai yang belum lengkap dikosongkan"><x-heroicon-o-arrow-down-tray class="h-5 w-5" />Ekspor iGadis</a>
         </x-slot:actions>
     </x-page-head>
 
     @error('export')<p class="mb-4 rounded-lg border border-bad-line bg-bad-tint px-4 py-3 text-sm text-bad-ink">{{ $message }}</p>@enderror
 
     <section x-data="bulkApproval" data-page-size="10" data-sort-scope @sorted="apply" class="panel mb-6 overflow-hidden" aria-label="Rekap penilaian per mahasiswa">
-        {{-- [Kelas] · Cari · Sort --}}
+        {{-- Cari · Sort --}}
         <div class="flex flex-wrap items-end justify-between gap-3 px-5 py-4 sm:px-6">
-            @if ($classes !== null)
-                {{-- Dosen kelas: pilih kelas (langsung disaring di browser; dapat mengekspor semua kelas) --}}
-                <div class="w-full sm:w-56">
-                    <label class="field-label" for="kelas-rekap">Kelas</label>
-                    <select id="kelas-rekap" name="kelas" data-filter="kelas" class="input" @change="filter">
-                        <option value="" @selected($class === null)>Semua kelas</option>
-                        @foreach ($classes as $option)<option value="{{ $option }}" @selected($class === $option)>{{ $option }}</option>@endforeach
-                    </select>
-                </div>
-            @endif
             <div class="min-w-[12rem] flex-1">
                 <label class="field-label" for="cari-rekap">Cari</label>
                 <div class="flex gap-2">
@@ -59,7 +34,7 @@
             </div>
         </div>
         @if ($results->isEmpty())
-            <x-empty title="Belum ada tim yang dinilai" icon="table-cells">{{ $classes !== null ? 'Belum ada mahasiswa berkelas pada tim yang diterima.' : '' }}</x-empty>
+            <x-empty title="Belum ada tim yang dinilai" icon="table-cells"></x-empty>
         @else
             <x-scroll-pager freeze="2">
                 <table class="data-table border-t border-rule [&_td]:whitespace-nowrap">

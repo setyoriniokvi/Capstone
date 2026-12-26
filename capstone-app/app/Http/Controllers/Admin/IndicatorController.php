@@ -10,13 +10,14 @@ use App\Models\Indicator;
 use App\Models\Period;
 use App\Services\ScoreCalculator;
 use App\Support\PeriodContext;
+use App\Support\ScoringConfig;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Validation\Validator;
 use Illuminate\View\View;
 
 /**
@@ -27,6 +28,8 @@ use Illuminate\View\View;
  */
 class IndicatorController extends Controller
 {
+    private const NOTHING_SELECTED = 'Centang indikator atau bentuk penilaian terlebih dahulu.';
+
     public function index(ScoreCalculator $calculator): View
     {
         return view('admin.master.indicators', [
@@ -74,7 +77,7 @@ class IndicatorController extends Controller
                 'multiplier' => (float) str_replace(',', '.', (string) $row['multiplier']),
             ])]);
         }
-        AssessmentComponent::syncConfig();
+        ScoringConfig::loadComponents();
 
         return back()->with('status', 'Rumus nilai per bentuk penilaian disimpan. Nilai yang sudah diisi dosen dihitung ulang dengan rumus baru.');
     }
@@ -103,46 +106,19 @@ class IndicatorController extends Controller
     /** Edit Pilihan: indikator terpilih (rows[id][…]) dan bentuk penilaian terpilih (components[key][label, roles]). */
     public function updateMany(Request $request): RedirectResponse
     {
-        $rules = [
-            'rows' => ['array'],
-            'rows.*.code' => ['required', 'string', 'max:20', 'distinct:ignore_case'],
-            'components' => ['array'],
-            'components.*.label' => ['required', 'string', 'max:100', 'distinct:ignore_case'],
-            'components.*.roles' => ['required', 'array', 'min:1'],
-            'components.*.roles.*' => ['distinct', Rule::in(array_keys(AssessmentComponent::LECTURER_ROLES))],
-        ];
-        foreach (self::indicatorRules('rows.*.') as $field => $rule) {
-            $rules[$field] = $rule;
-        }
-        $data = $request->validate($rules, [
-            'rows.*.code.distinct' => 'ID indikator tidak boleh sama.',
-            'components.*.label.distinct' => 'Nama bentuk penilaian tidak boleh sama.',
-            'components.*.roles.required' => 'Pilih minimal satu penilai.',
-        ]);
+        $data = $this->validateSelection($request);
         $rows = $data['rows'] ?? [];
         $componentRows = $data['components'] ?? [];
         if ($rows === [] && $componentRows === []) {
-            throw ValidationException::withMessages(['selection' => 'Centang indikator atau bentuk penilaian terlebih dahulu.']);
+            throw ValidationException::withMessages(['selection' => self::NOTHING_SELECTED]);
         }
 
         $indicators = Indicator::query()->whereIn('id', array_keys($rows))->get()->keyBy('id');
         $components = AssessmentComponent::query()->whereIn('key', array_keys($componentRows))->get()->keyBy('key');
-        validator($data)->after(function (Validator $v) use ($rows, $componentRows, $indicators, $components) {
-            foreach ($rows as $id => $row) {
-                $code = Str::upper($row['code']);
-                if (Indicator::query()->where('code', $code)->whereNotIn('id', $indicators->keys())->exists()) {
-                    $v->errors()->add("rows.{$id}.code", "ID {$code} sudah dipakai indikator lain.");
-                }
-            }
-            foreach ($componentRows as $key => $row) {
-                $component = $components->get($key);
-                if (! $component || $component->isPeerReview()) {
-                    $v->errors()->add("components.{$key}.label", 'Peer review (diisi mahasiswa) tidak dapat diubah.');
-                } elseif (AssessmentComponent::query()->where('label', $row['label'])->whereNotIn('key', $components->keys())->exists()) {
-                    $v->errors()->add("components.{$key}.label", "Bentuk penilaian {$row['label']} sudah ada.");
-                }
-            }
-        })->validate();
+        $errors = $this->indicatorCodeErrors($rows, $indicators) + $this->componentLabelErrors($componentRows, $components);
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
 
         DB::transaction(function () use ($rows, $componentRows, $indicators, $components) {
             // Kode sementara dulu agar pertukaran ID antarbaris tidak bentrok dengan indeks unik.
@@ -159,12 +135,66 @@ class IndicatorController extends Controller
                 ]);
             }
         });
-        AssessmentComponent::syncConfig();
+        ScoringConfig::loadComponents();
 
-        return redirect()->route('admin.indicators.index')->with('status', collect([
+        return redirect()->route('admin.indicators.index')->with('status', self::selectionLabel($indicators, $components).' diperbarui.');
+    }
+
+    private function validateSelection(Request $request): array
+    {
+        $rules = [
+            'rows' => ['array'],
+            'rows.*.code' => ['required', 'string', 'max:20', 'distinct:ignore_case'],
+            'components' => ['array'],
+            'components.*.label' => ['required', 'string', 'max:100', 'distinct:ignore_case'],
+            'components.*.roles' => ['required', 'array', 'min:1'],
+            'components.*.roles.*' => ['distinct', Rule::in(array_keys(AssessmentComponent::LECTURER_ROLES))],
+        ];
+
+        return $request->validate($rules + self::indicatorRules('rows.*.'), [
+            'rows.*.code.distinct' => 'ID indikator tidak boleh sama.',
+            'components.*.label.distinct' => 'Nama bentuk penilaian tidak boleh sama.',
+            'components.*.roles.required' => 'Pilih minimal satu penilai.',
+        ]);
+    }
+
+    /** ID yang sudah dipakai indikator di luar pilihan. @return array<string, string> kolom isian => pesan */
+    private function indicatorCodeErrors(array $rows, Collection $indicators): array
+    {
+        $errors = [];
+        foreach ($rows as $id => $row) {
+            $code = Str::upper($row['code']);
+            if (Indicator::query()->where('code', $code)->whereNotIn('id', $indicators->keys())->exists()) {
+                $errors["rows.{$id}.code"] = "ID {$code} sudah dipakai indikator lain.";
+            }
+        }
+
+        return $errors;
+    }
+
+    /** Peer review tidak dapat diubah; nama harus unik terhadap bentuk penilaian di luar pilihan. @return array<string, string> */
+    private function componentLabelErrors(array $rows, Collection $components): array
+    {
+        $errors = [];
+        foreach ($rows as $key => $row) {
+            $component = $components->get($key);
+            if (! $component || $component->isPeerReview()) {
+                $errors["components.{$key}.label"] = 'Peer review (diisi mahasiswa) tidak dapat diubah.';
+            } elseif (AssessmentComponent::query()->where('label', $row['label'])->whereNotIn('key', $components->keys())->exists()) {
+                $errors["components.{$key}.label"] = "Bentuk penilaian {$row['label']} sudah ada.";
+            }
+        }
+
+        return $errors;
+    }
+
+    /** Jumlah data terpilih untuk pesan status, mis. "3 indikator dan 1 bentuk penilaian". */
+    private static function selectionLabel(Collection $indicators, Collection $components): string
+    {
+        return collect([
             $indicators->isNotEmpty() ? $indicators->count().' indikator' : null,
             $components->isNotEmpty() ? $components->count().' bentuk penilaian' : null,
-        ])->filter()->implode(' dan ').' diperbarui.');
+        ])->filter()->implode(' dan ');
     }
 
     /** Hapus Pilihan: indikator (beserta rubriknya) dan bentuk penilaian yang dicentang. */
@@ -177,7 +207,7 @@ class IndicatorController extends Controller
         $indicators = Indicator::query()->whereIn('id', $data['ids'] ?? [])->get();
         $components = AssessmentComponent::query()->whereIn('key', $data['components'] ?? [])->get();
         if ($indicators->isEmpty() && $components->isEmpty()) {
-            throw ValidationException::withMessages(['selection' => 'Centang indikator atau bentuk penilaian terlebih dahulu.']);
+            throw ValidationException::withMessages(['selection' => self::NOTHING_SELECTED]);
         }
 
         $scoredIds = AssessmentScore::query()->whereIn('indicator_id', $indicators->modelKeys())->distinct()->pluck('indicator_id');
@@ -198,12 +228,9 @@ class IndicatorController extends Controller
                 $indicator->update(['weight' => $indicator->componentWeights->sum('weight')]);
             }
         });
-        AssessmentComponent::syncConfig();
+        ScoringConfig::loadComponents();
 
-        return redirect()->route('admin.indicators.index')->with('status', collect([
-            $indicators->isNotEmpty() ? $indicators->count().' indikator' : null,
-            $components->isNotEmpty() ? $components->count().' bentuk penilaian' : null,
-        ])->filter()->implode(' dan ').' dihapus.');
+        return redirect()->route('admin.indicators.index')->with('status', self::selectionLabel($indicators, $components).' dihapus.');
     }
 
     /** Aturan isian indikator; $prefix "" untuk tambah, "rows.*." untuk Edit Pilihan. */

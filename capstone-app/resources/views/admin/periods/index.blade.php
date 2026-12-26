@@ -1,9 +1,13 @@
 {{-- Dashboard awal admin (tanpa sidebar): kelola periode, lalu buka "Dashboard Periode" untuk mengelola isinya.
      Periode aktif = periode yang dipakai mahasiswa & dosen; beberapa periode boleh aktif bersamaan (prodi paralel).
-     Membuka dashboard periode tidak mengubahnya. --}}
+     Membuka dashboard periode tidak mengubahnya. "Konfigurasi" (WhatsApp / Email / Google Drive) berlaku untuk semua periode.
+     "Lihat Pengaturan Periode" membuka pengaturan dalam mode baca saja; mengubahnya lewat tombol di halaman itu + konfirmasi. --}}
 <x-layouts.app title="Kelola Periode">
     <x-page-head title="Kelola Periode">
-        <x-slot:actions><a href="{{ route('admin.periods.create') }}" class="btn btn-primary"><x-heroicon-o-plus class="h-5 w-5" />Periode baru</a></x-slot:actions>
+        <x-slot:actions>
+            <a href="{{ route('admin.config.index') }}" class="btn btn-secondary"><x-heroicon-o-wrench-screwdriver class="h-5 w-5" />Konfigurasi</a>
+            <a href="{{ route('admin.periods.create') }}" class="btn btn-primary"><x-heroicon-o-plus class="h-5 w-5" />Periode baru</a>
+        </x-slot:actions>
     </x-page-head>
 
     @error('period')<p class="mb-4 rounded-lg border border-bad-line bg-bad-tint px-4 py-3 text-sm text-bad-ink">{{ $message }}</p>@enderror
@@ -35,7 +39,7 @@
                                 @csrf
                                 <button class="btn btn-primary w-full"><x-heroicon-o-arrow-right-on-rectangle class="h-5 w-5" /> Buka Dashboard Periode</button>
                             </form>
-                            <a href="{{ route('admin.periods.edit', $period) }}" class="btn btn-secondary w-full"><x-heroicon-o-cog-6-tooth class="h-5 w-5" /> Ubah Pengaturan Periode</a>
+                            <a href="{{ route('admin.periods.show', $period) }}" class="btn btn-secondary w-full"><x-heroicon-o-cog-6-tooth class="h-5 w-5" /> Lihat Pengaturan Periode</a>
                             <div class="grid grid-cols-2 gap-2">
                                 <form method="POST" action="{{ route('admin.periods.activate', $period) }}" data-confirm="Aktifkan {{ $period->name }} untuk mahasiswa dan dosen? Periode aktif lain tetap berjalan." data-confirm-label="Aktifkan" data-confirm-tone="positive">
                                     @csrf

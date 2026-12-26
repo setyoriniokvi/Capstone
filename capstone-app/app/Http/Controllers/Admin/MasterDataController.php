@@ -5,11 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Validation\TeamInput;
 use App\Models\ActivityLog;
-use App\Models\Assessment;
 use App\Models\Document;
 use App\Models\Logbook;
 use App\Models\Milestone;
-use App\Models\PeerReview;
 use App\Models\Period;
 use App\Models\Team;
 use App\Models\TeamLecturer;
@@ -17,6 +15,7 @@ use App\Models\Topic;
 use App\Models\User;
 use App\Services\DocumentService;
 use App\Services\LecturerPlotting;
+use App\Services\MasterData\MasterDataTables;
 use App\Services\MasterData\RecordEraser;
 use App\Services\ScreeningService;
 use App\Services\TeamRegistration;
@@ -24,7 +23,6 @@ use App\Services\TopicService;
 use App\Support\PerPage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -47,81 +45,40 @@ class MasterDataController extends Controller
         'dokumen' => 'Dokumen', 'penilaian' => 'Penilaian', 'peer' => 'Peer Review',
     ];
 
-    public function index(Request $request, TeamRegistration $registration, TopicService $topics): View
+    public function index(Request $request, MasterDataTables $tables, TeamRegistration $registration, TopicService $topics): View
     {
-        $period = Period::workspace() ?? abort(409, 'Buka dashboard periode terlebih dahulu.');
+        $period = $this->period('Buka dashboard periode terlebih dahulu.');
         $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? (string) $request->query('tab') : 'mahasiswa';
-        $term = trim((string) $request->query('q'));
-        $like = '%'.$term.'%';
-        $per = PerPage::from($request, 'per', 25);
-        $teamsOf = fn ($q) => $q->whereHas('team', fn ($t) => $t->where('period_id', $period->id));
-        $teamName = fn ($q) => $q->whereHas('team', fn ($t) => $t->where('name', 'like', $like));
+        $perPage = PerPage::from($request, 'per', 25);
 
-        $rows = match ($tab) {
-            'mahasiswa' => User::query()->students()->inPeriod($period)->withPeriodStatus()
-                ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('nim', 'like', $like)->orWhere('email', 'like', $like)))
-                ->with(['memberships' => fn ($m) => $m->whereHas('team', fn ($t) => $t->where('period_id', $period->id))->with('team:id,name')])
-                ->orderBy('nim')->paginate($per),
-            'dosen' => User::query()->lecturers()->inPeriod($period)->withPeriodStatus()->with('lecturerProfile')
-                ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('email', 'like', $like)
-                    ->orWhereHas('lecturerProfile', fn ($p) => $p->where('lecturer_code', 'like', $like))))
-                ->orderBy('name')->paginate($per),
-            'tim' => Team::query()->where('period_id', $period->id)
-                ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', $like)
-                    ->orWhereHas('users', fn ($u) => $u->where('name', 'like', $like)->orWhere('nim', 'like', $like))))
-                ->with(['members' => fn ($m) => $m->orderByDesc('is_leader'), 'members.user', 'supervisor.lecturer', 'examiner.lecturer'])
-                ->orderBy('name')->paginate($per),
-            'topik' => Topic::query()->where('period_id', $period->id)
-                ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('title', 'like', $like)->orWhere('object', 'like', $like)
-                    ->orWhereHas('team', fn ($t) => $t->where('name', 'like', $like))->orWhereHas('lecturer', fn ($l) => $l->where('name', 'like', $like))))
-                ->with(['team', 'lecturer', 'proposers'])->orderBy('source')->orderBy('title')->paginate($per),
-            'bimbingan' => Logbook::query()->tap($teamsOf)->when($term !== '', $teamName)
-                ->with('team')->orderBy(Team::query()->select('name')->whereColumn('teams.id', 'logbooks.team_id')->limit(1))->orderBy('session_no')->paginate($per),
-            'dokumen' => Document::query()->tap($teamsOf)->when($term !== '', $teamName)
-                ->with(['team', 'milestone', 'versions'])->latest('updated_at')->paginate($per),
-            'penilaian' => Assessment::query()->tap($teamsOf)
-                ->when($term !== '', fn ($q) => $q->where(fn ($w) => $teamName($w)->orWhereHas('assessor', fn ($a) => $a->where('name', 'like', $like))))
-                ->with(['team', 'assessor'])->latest('updated_at')->paginate($per),
-            'peer' => $this->peerRows($request, $period, $term, $per),
-        };
-        $rows->withQueryString();
-
-        $data = ['tab' => $tab, 'tabs' => self::TABS, 'rows' => $rows, 'period' => $period, 'perPage' => $per];
-        if ($tab === 'mahasiswa') {
-            $data += $registration->options($period);
-        }
-        if ($tab === 'tim') {
-            $data['students'] = $registration->availableStudents($period);
-            $data['teamSize'] = config('capstone.team_size');
-            $data['lecturers'] = User::query()->lecturers()->inPeriod($period)->orderBy('name')->get();
-        }
-        if ($tab === 'topik') {
-            $data += $topics->lecturerTopicFormData($period);
-            $data['teamsWithoutTopic'] = Team::query()->where('period_id', $period->id)->where('status', 'diterima')->orderBy('name')->get();
-        }
-        if (in_array($tab, ['bimbingan', 'dokumen'], true)) {
-            $data['teams'] = Team::query()->where('period_id', $period->id)->where('status', 'diterima')->orderBy('name')->get();
-            $data['milestones'] = $period->milestones()->where('kind', 'dokumen')->get();
-        }
-
-        return view('admin.master-data.index', $data);
+        return view('admin.master-data.index', [
+            'tab' => $tab,
+            'tabs' => self::TABS,
+            'rows' => $tables->paginate($tab, $period, trim((string) $request->query('q')), $perPage)->withQueryString(),
+            'period' => $period,
+            'perPage' => $perPage,
+        ] + $this->formOptions($tab, $period, $registration, $topics));
     }
 
-    /** Peer review dikelompokkan per penilai → yang dinilai (rata-rata skor semua aspek). */
-    private function peerRows(Request $request, Period $period, string $term, int $per): LengthAwarePaginator
+    /** Pilihan formulir tambah / ubah pada tab yang dibuka. */
+    private function formOptions(string $tab, Period $period, TeamRegistration $registration, TopicService $topics): array
     {
-        $rows = PeerReview::query()->whereHas('team', fn ($t) => $t->where('period_id', $period->id))
-            ->with(['team', 'reviewer', 'reviewee'])->get()
-            ->groupBy(fn ($r) => $r->team_id.'-'.$r->reviewer_id.'-'.$r->reviewee_id)
-            ->map(fn ($group) => (object) [
-                'team' => $group->first()->team, 'reviewer' => $group->first()->reviewer, 'reviewee' => $group->first()->reviewee,
-                'aspects' => $group->count(), 'average' => round($group->avg('score'), 2), 'at' => $group->max('updated_at'),
-            ])
-            ->when($term !== '', fn ($c) => $c->filter(fn ($r) => Str::contains(mb_strtolower($r->team?->name.' '.$r->reviewer?->name.' '.$r->reviewee?->name), mb_strtolower($term))))
-            ->sortBy(fn ($r) => [$r->team?->name, $r->reviewer?->name, $r->reviewee?->name])->values();
-        $page = max(1, (int) $request->query('page', 1));
+        $acceptedTeams = fn () => Team::query()->acceptedIn($period)->orderBy('name')->get();
 
-        return new LengthAwarePaginator($rows->forPage($page, $per)->values(), $rows->count(), $per, $page, ['path' => $request->url()]);
+        return match ($tab) {
+            'mahasiswa' => $registration->options($period),
+            'tim' => [
+                'students' => $registration->availableStudents($period),
+                'teamSize' => config('capstone.team_size'),
+                'lecturers' => User::query()->lecturers()->inPeriod($period)->orderBy('name')->get(),
+            ],
+            'topik' => $topics->lecturerTopicFormData($period) + ['teamsWithoutTopic' => $acceptedTeams()],
+            'bimbingan', 'dokumen' => [
+                'teams' => $acceptedTeams(),
+                'milestones' => $period->milestones()->where('kind', 'dokumen')->get(),
+            ],
+            default => [],
+        };
     }
 
     /* ---------------------------------------------------------------- Hapus (ketik "Hapus <nama>") */
@@ -142,7 +99,7 @@ class MasterDataController extends Controller
 
     private function eraseUser(Request $request, User $user, RecordEraser $eraser): RedirectResponse
     {
-        $period = Period::workspace() ?? abort(409);
+        $period = $this->period();
         abort_unless(DB::table('period_users')->where('period_id', $period->id)->where('user_id', $user->id)->exists(), 404);
         $this->confirmTyped($request, $user->name);
         $result = $eraser->eraseUser($user, $period);
@@ -202,7 +159,7 @@ class MasterDataController extends Controller
     /** Ubah tim lengkap dari Master Data: nama, ketua & anggota (aturan sama dengan Registrasi Tim), pembimbing, penguji. */
     public function saveTeam(Request $request, ScreeningService $screening, TeamRegistration $registration, LecturerPlotting $plotting, ?Team $team = null): RedirectResponse
     {
-        $period = Period::workspace() ?? abort(409);
+        $period = $this->period();
         if ($team) {
             $this->ownTeam($team);
         }
@@ -221,27 +178,31 @@ class MasterDataController extends Controller
         });
         $screening->apply($team->fresh());
 
-        foreach (['pembimbing' => 'supervisor_id', 'penguji' => 'examiner_id'] as $role => $field) {
-            $current = TeamLecturer::query()->where('team_id', $team->id)->where('role', $role)->first();
-            $wanted = $lecturers[$field] ?? null;
-            if (! $wanted) {
-                $current?->delete();
-            } elseif ((int) $current?->lecturer_id !== (int) $wanted) {
-                $plotting->assign($team, $role, User::query()->findOrFail($wanted), $request->user());
-            }
-        }
+        $this->syncLecturer($team, 'pembimbing', $lecturers['supervisor_id'] ?? null, $plotting, $request->user());
+        $this->syncLecturer($team, 'penguji', $lecturers['examiner_id'] ?? null, $plotting, $request->user());
         ActivityLog::record('master_save_team', $team);
 
         return back()->with('status', "{$team->name} disimpan.");
+    }
+
+    /** Samakan pembimbing / penguji tim dengan pilihan formulir (kosong = dilepas). */
+    private function syncLecturer(Team $team, string $role, int|string|null $lecturerId, LecturerPlotting $plotting, User $admin): void
+    {
+        $current = TeamLecturer::query()->where('team_id', $team->id)->where('role', $role)->first();
+        if (! $lecturerId) {
+            $current?->delete();
+        } elseif ((int) $current?->lecturer_id !== (int) $lecturerId) {
+            $plotting->assign($team, $role, User::query()->findOrFail($lecturerId), $admin);
+        }
     }
 
     /* ---------------------------------------------------------------- Topik mandiri */
 
     public function storeIndependentTopic(Request $request, TopicService $topics): RedirectResponse
     {
-        $period = Period::workspace() ?? abort(409);
+        $period = $this->period();
         $data = $this->validatedIndependent($request);
-        $team = Team::query()->where('period_id', $period->id)->findOrFail($request->integer('team_id'));
+        $team = $this->chosenTeam($request, $period);
         $topic = $topics->saveIndependent($team, $data, $request->user());
 
         return back()->with('status', "Topik mandiri “{$topic->title}” disimpan dan menunggu approval.");
@@ -271,8 +232,8 @@ class MasterDataController extends Controller
 
     public function storeLogbook(Request $request): RedirectResponse
     {
-        $period = Period::workspace() ?? abort(409);
-        $team = Team::query()->where('period_id', $period->id)->findOrFail($request->integer('team_id'));
+        $period = $this->period();
+        $team = $this->chosenTeam($request, $period);
         $data = $this->validatedLogbook($request);
         $logbook = DB::transaction(fn () => $team->logbooks()->create($data + [
             'session_no' => (int) $team->logbooks()->max('session_no') + 1,
@@ -314,8 +275,8 @@ class MasterDataController extends Controller
     /** Unggah dokumen atas nama tim (tanpa batas jadwal milestone); tim yang sudah punya dokumen → revisi baru. */
     public function storeDocument(Request $request, DocumentService $documents): RedirectResponse
     {
-        $period = Period::workspace() ?? abort(409);
-        $team = Team::query()->where('period_id', $period->id)->findOrFail($request->integer('team_id'));
+        $period = $this->period();
+        $team = $this->chosenTeam($request, $period);
         $milestone = Milestone::query()->where('period_id', $period->id)->where('kind', 'dokumen')->findOrFail($request->integer('milestone_id'));
         $request->validate([
             'file' => ['required', 'file', 'mimes:'.implode(',', $milestone->uploadMimes()), 'max:'.($milestone->maxSizeMb() * 1024)],
@@ -339,7 +300,8 @@ class MasterDataController extends Controller
             'review_status' => ['required', Rule::in(array_keys(Document::REVIEW_STATUSES))],
             'feedback' => ['nullable', 'string', 'max:3000'],
         ]);
-        $document->update($data + ['feedback_by' => filled($data['feedback'] ?? null) ? $request->user()->id : null, 'feedback_at' => filled($data['feedback'] ?? null) ? now() : null]);
+        $hasFeedback = filled($data['feedback'] ?? null);
+        $document->update($data + ['feedback_by' => $hasFeedback ? $request->user()->id : null, 'feedback_at' => $hasFeedback ? now() : null]);
         ActivityLog::record('master_update_document', $document);
 
         return back()->with('status', $document->displayName().' diperbarui.');
@@ -347,9 +309,21 @@ class MasterDataController extends Controller
 
     /* ---------------------------------------------------------------- Bantuan */
 
+    /** Periode yang sedang dibuka admin. */
+    private function period(string $message = ''): Period
+    {
+        return Period::workspace() ?? abort(409, $message);
+    }
+
     private function ownTeam(?Team $team): void
     {
         abort_unless($team && $team->period_id === Period::workspace()?->id, 404);
+    }
+
+    /** Tim yang dipilih di formulir; harus milik periode yang dibuka. */
+    private function chosenTeam(Request $request, Period $period): Team
+    {
+        return Team::query()->where('period_id', $period->id)->findOrFail($request->integer('team_id'));
     }
 
     /** Teks konfirmasi wajib persis "Hapus <nama data>". */

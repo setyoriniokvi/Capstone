@@ -63,7 +63,7 @@
                 @php
                     $doc = $team->documents->firstWhere('milestone_id', $milestone->id);
                     // Revisi terbaru yang diunggah (dibuka dari server atau Drive lewat aplikasi), walau belum tersinkron.
-                    $file = $doc?->versions()->first();
+                    $file = $doc?->latestVersion;
                 @endphp
                 @php
                     // Tombol Nilai (dosen): bentuk penilaian yang memuat jenis dokumen ini (Jadwal pengisian nilai dosen →

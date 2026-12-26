@@ -155,8 +155,8 @@ class ImportService
             return;
         }
 
-        $email = Str::lower($d['email'] ?? '');
-        if ($email !== '' && ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $email = Str::lower($d['email']);
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $errors[] = 'Format email tidak valid.';
         }
         foreach (['email' => $email, 'kode' => Str::upper($d['kode_dosen'] ?? '')] as $key => $value) {

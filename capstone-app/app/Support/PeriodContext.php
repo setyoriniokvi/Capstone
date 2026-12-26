@@ -2,10 +2,8 @@
 
 namespace App\Support;
 
-use App\Models\AssessmentComponent;
-use App\Models\PeerAspect;
+use App\Events\PeriodContextChanged;
 use App\Models\Period;
-use App\Models\ScoreRule;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
@@ -25,7 +23,11 @@ final class PeriodContext
 
     private const ACTIVE = 'period.active';
 
-    private const SYNCED = 'period.synced';
+    /** Periode konteks yang terakhir diumumkan lewat announce(). */
+    private const ANNOUNCED = 'period.announced';
+
+    /** Baris periode yang diingat selama request (remembered). */
+    private const ROW = 'period.row';
 
     /** Kunci sesi periode pilihan dosen / mahasiswa. */
     public const USER_KEY = 'user_period_id';
@@ -63,17 +65,22 @@ final class PeriodContext
      */
     public static function remembered(int $id): ?Period
     {
-        $key = 'period.row';
-        $cached = app()->bound($key) ? app($key) : null;
+        $cached = app()->bound(self::ROW) ? app(self::ROW) : null;
         if ($cached instanceof Period && $cached->id === $id) {
             return $cached;
         }
         $period = Period::query()->find($id);
         if ($period) {
-            app()->instance($key, $period);
+            app()->instance(self::ROW, $period);
         }
 
         return $period;
+    }
+
+    /** Lupakan baris periode yang diingat remembered() (data periode berubah). */
+    public static function forgetRow(): void
+    {
+        app()->forgetInstance(self::ROW);
     }
 
     /**
@@ -146,18 +153,18 @@ final class PeriodContext
     public static function using(Period|int|null $period, callable $callback): mixed
     {
         self::$stack[] = $period instanceof Period ? $period->id : $period;
-        self::syncConfig();
+        self::announce();
         try {
             return $callback();
         } finally {
             array_pop(self::$stack);
-            self::syncConfig();
+            self::announce();
         }
     }
 
     /**
-     * Hitung ulang konteks (awal request, periode dibuka); config dimuat ulang hanya bila periodenya berbeda dari
-     * yang terakhir dimuat. $periodsChanged: data periode berubah (mis. periode aktif diganti).
+     * Hitung ulang konteks (awal request, periode dibuka); pendengar diberi tahu hanya bila periodenya berbeda dari
+     * yang terakhir diumumkan. $periodsChanged: data periode berubah (mis. periode aktif diganti).
      */
     public static function refresh(bool $periodsChanged = false): void
     {
@@ -168,18 +175,18 @@ final class PeriodContext
         }
         if ($periodsChanged) {
             app()->forgetInstance(self::ACTIVE);
-            app()->forgetInstance('period.row');
+            self::forgetRow();
         }
-        if ($periodsChanged || ! app()->bound(self::SYNCED) || app(self::SYNCED) !== self::id()) {
-            self::syncConfig();
+        if ($periodsChanged || ! app()->bound(self::ANNOUNCED) || app(self::ANNOUNCED) !== self::id()) {
+            self::announce();
         }
     }
 
-    /** Awal request: periode aktif & konteks dihitung ulang (config dimuat ulang hanya bila periodenya berubah). */
+    /** Awal request: periode aktif & konteks dihitung ulang (pendengar diberi tahu hanya bila periodenya berubah). */
     public static function beginRequest(): void
     {
         app()->forgetInstance(self::ACTIVE);
-        app()->forgetInstance('period.row');
+        self::forgetRow();
         if ($id = auth()->id()) {
             app()->forgetInstance("period.options.{$id}");
         }
@@ -192,13 +199,11 @@ final class PeriodContext
         return self::$stack === [] && self::sessionStarted();
     }
 
-    /** Bentuk penilaian & rubrik peer review dicerminkan ke config untuk periode konteks. */
-    public static function syncConfig(): void
+    /** Beri tahu pendengar bahwa periode konteks berganti (mis. ScoringConfig memuat ulang bentuk penilaian). */
+    public static function announce(): void
     {
-        AssessmentComponent::syncConfig();
-        PeerAspect::syncConfig();
-        ScoreRule::flush();
-        app()->instance(self::SYNCED, self::id());
+        event(new PeriodContextChanged);
+        app()->instance(self::ANNOUNCED, self::id());
     }
 
     /** @return array{0: ?int, 1: bool} [id, boleh diingat selama request] */

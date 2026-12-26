@@ -35,13 +35,13 @@ class DocumentDriveSync
         $version->update(['sync_status' => 'proses', 'sync_attempts' => $version->sync_attempts + 1]);
         $localPath = Storage::disk(DocumentVersion::DISK)->path($version->local_path);
 
+        $action = $document->drive_file_id ? 'update' : 'create';
+
         try {
             // Nama file di Drive = nama file dokumen ("Namadokumen_Namatim.ext"); revisi memperbarui file yang sama.
-            if ($document->drive_file_id) {
-                $action = 'update';
+            if ($action === 'update') {
                 $this->drive->update($document->drive_file_id, $version->stored_name, $version->mime, $localPath);
             } else {
-                $action = 'create';
                 $folderId = $this->milestoneFolder($document);
                 $fileId = $this->drive->upload($folderId, $version->stored_name, $version->mime, $localPath);
                 $document->update(['drive_file_id' => $fileId, 'drive_folder_id' => $folderId]);
@@ -52,7 +52,7 @@ class DocumentDriveSync
             }
         } catch (Throwable $e) {
             $version->update(['sync_status' => 'gagal', 'sync_error' => Str::limit($e->getMessage(), 1000)]);
-            DriveOperation::record($document, $version, $action ?? 'create', 'gagal', $e->getMessage());
+            DriveOperation::record($document, $version, $action, 'gagal', $e->getMessage());
 
             throw $e;
         }

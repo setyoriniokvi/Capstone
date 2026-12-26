@@ -2,7 +2,7 @@
 
 namespace App\Services\Drive;
 
-use App\Models\PeriodIntegration;
+use App\Models\IntegrationSetting;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -10,9 +10,9 @@ use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 
 /**
- * Klien Google Drive API v3. Dua cara autentikasi, dipilih per periode di kartu Koneksi Google Drive (dibaca saat
- * dipakai, jadi job sinkronisasi mengikuti periode dokumennya):
- * - service_account: JWT bearer dari file JSON service account yang diunggah untuk periode itu. Folder tujuan sebaiknya berada di Shared Drive
+ * Klien Google Drive API v3. Dua cara autentikasi, dipilih di kartu Koneksi Google Drive (Kelola Periode → Konfigurasi;
+ * dibaca saat dipakai, jadi perubahan langsung berlaku untuk job sinkronisasi):
+ * - service_account: JWT bearer dari file JSON service account yang diunggah di menu Konfigurasi. Folder tujuan sebaiknya berada di Shared Drive
  *   yang membagikan akses ke email service account, karena service account tidak memiliki kuota My Drive.
  * - oauth (bawaan): akun Google yang dihubungkan admin (DriveOAuth); file tersimpan di Drive akun itu.
  */
@@ -116,13 +116,13 @@ class GoogleDriveClient implements DriveGateway
 
     private function token(): string
     {
-        if (PeriodIntegration::driveAuth() === 'oauth') {
+        if (IntegrationSetting::driveAuth() === 'oauth') {
             return $this->oauth->accessToken();
         }
 
-        $credentials = PeriodIntegration::driveServiceAccount();
+        $credentials = IntegrationSetting::driveServiceAccount();
         if (! $credentials || blank($credentials['client_email'] ?? null) || blank($credentials['private_key'] ?? null)) {
-            throw new RuntimeException('File JSON service account Google Drive belum diunggah untuk periode ini.');
+            throw new RuntimeException('File JSON service account Google Drive belum diunggah. Unggah di Kelola Periode → Konfigurasi.');
         }
 
         return Cache::remember('gdrive.token.'.md5($credentials['client_email']), 3000, function () use ($credentials) {

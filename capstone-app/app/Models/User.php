@@ -176,8 +176,9 @@ class User extends Authenticatable
             return [];
         }
         $period = PeriodContext::id();
-        $assigned = $period ? $this->lecturerAssignments()->whereHas('team', fn ($q) => $q->where('period_id', $period))
-            ->distinct()->pluck('role')->all() : [];
+        // Dipakai menu sidebar dan halaman yang sama: dibaca sekali per request untuk tiap periode
+        $assigned = $period ? once(fn () => $this->lecturerAssignments()->whereHas('team', fn ($q) => $q->where('period_id', $period))
+            ->distinct()->pluck('role')->all()) : [];
         $profile = $this->lecturerProfile;
 
         return array_values(array_filter(['pembimbing', 'penguji'], fn ($role) => in_array($role, $assigned, true)

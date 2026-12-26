@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Validation\LecturerComponentInput;
 use App\Models\AssessmentComponent;
 use App\Models\Period;
+use App\Support\ScoringConfig;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,7 @@ class AssessmentComponentController extends Controller
             $component = AssessmentComponent::createForLecturers($data);
             $period->syncAssessmentWindow($component->key, $data['opens_at'], $data['due_at']);
         });
-        AssessmentComponent::syncConfig();
+        ScoringConfig::loadComponents();
 
         return back()->with('status', "Bentuk penilaian {$data['label']} ditambahkan. Atur bobotnya di Master CLO & Indikator agar masuk perhitungan nilai.");
     }
@@ -40,7 +41,7 @@ class AssessmentComponentController extends Controller
             $component->update(['label' => $data['label'], 'roles' => $data['roles'], 'document_types' => $data['document_types']]);
             $period->syncAssessmentWindow($component->key, $data['opens_at'], $data['due_at']);
         });
-        AssessmentComponent::syncConfig();
+        ScoringConfig::loadComponents();
 
         return back()->with('status', "Bentuk penilaian {$data['label']} diperbarui.");
     }
@@ -53,7 +54,7 @@ class AssessmentComponentController extends Controller
         }
 
         DB::transaction(fn () => $component->deleteWithWeights());
-        AssessmentComponent::syncConfig();
+        ScoringConfig::loadComponents();
 
         return back()->with('status', "Bentuk penilaian {$component->label} dihapus.");
     }

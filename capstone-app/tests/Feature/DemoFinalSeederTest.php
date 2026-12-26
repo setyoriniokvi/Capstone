@@ -7,6 +7,8 @@ use App\Models\User;
 use Database\Seeders\DemoFinalSeeder;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -28,14 +30,14 @@ class DemoFinalSeederTest extends TestCase
 
         $this->assertTrue($real->fresh() !== null);
         // Setelah dijalankan ulang, semua file yang dirujuk database tetap ada
-        $paths = \Illuminate\Support\Facades\DB::table('support_files')->pluck('path')
-            ->merge(\Illuminate\Support\Facades\DB::table('document_versions')->pluck('local_path'))->filter();
+        $paths = DB::table('support_files')->pluck('path')
+            ->merge(DB::table('document_versions')->pluck('local_path'))->filter();
         foreach ($paths as $path) {
             Storage::disk('local')->assertExists($path);
         }
         $this->assertFalse(User::query()->where('email', 'like', 'mahasiswa%@gmail.com')->where('email', '!=', 'mahasiswa@gmail.com')->exists());
         $this->assertFalse(User::query()->where('email', 'not like', '%@gmail.com')->where('email', '!=', 'asli@example.com')->exists());
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('password', User::query()->where('email', 'sari@gmail.com')->value('password')));
+        $this->assertTrue(Hash::check('password', User::query()->where('email', 'sari@gmail.com')->value('password')));
         $this->assertSame(1, Team::query()->where('name', 'Tim Nusantara')->count());
         $this->assertGreaterThanOrEqual(10, User::query()->whereNotNull('last_login_at')->count());
         foreach (['admin@gmail.com', 'adminprodi@gmail.com', 'dosen@gmail.com', 'mahasiswa@gmail.com'] as $email) {

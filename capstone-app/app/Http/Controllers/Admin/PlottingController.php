@@ -89,7 +89,7 @@ class PlottingController extends Controller
     /** Tim yang dapat diplot: tim diterima ber-topik final pada periode ini beserta anggota, pembimbing & pengujinya. */
     private function teams(Period $period): Collection
     {
-        return Team::query()->where('period_id', $period->id)->where('status', 'diterima')->whereNotNull('final_topic_id')
+        return Team::query()->acceptedIn($period)->whereNotNull('final_topic_id')
             ->with(['members' => fn ($m) => $m->orderByDesc('is_leader'), 'members.user', 'finalTopic',
                 'supervisor.lecturer', 'examiner.lecturer'])
             ->orderBy('name')->get();

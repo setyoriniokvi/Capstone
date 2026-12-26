@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\IntegrationSetting;
 use App\Models\Period;
-use App\Models\PeriodIntegration;
 use App\Models\User;
 use App\Notifications\LoginCode;
 use App\Services\Auth\LoginVerification;
@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
-/** Email (SMTP, mis. Brevo) diatur admin per periode di menu Konfigurasi; host kosong = MAIL_* dari .env. */
+/** Email (SMTP, mis. Brevo) diatur admin fakultas di menu Konfigurasi (satu untuk semua periode); host kosong = MAIL_* dari .env. */
 class MailConfigurationTest extends TestCase
 {
     use RefreshDatabase;
@@ -60,15 +60,15 @@ class MailConfigurationTest extends TestCase
 
         $this->asAdmin()->put(route('admin.config.mail'), $this->brevo())->assertSessionHasNoErrors()->assertRedirect(route('admin.config.index'));
 
-        $raw = DB::table('period_integrations')->where('period_id', $this->period->id)->first();
+        $raw = DB::table('integration_settings')->first();
         $this->assertSame('smtp-relay.brevo.com', $raw->mail_host);
         $this->assertSame(587, (int) $raw->mail_port);
         $this->assertNotSame('xsmtpsib-rahasia', $raw->mail_password); // terenkripsi
-        $this->assertSame('xsmtpsib-rahasia', PeriodIntegration::query()->where('period_id', $this->period->id)->first()->mail_password);
+        $this->assertSame('xsmtpsib-rahasia', IntegrationSetting::query()->first()->mail_password);
         $this->assertDatabaseHas('activity_logs', ['action' => 'config_mail']);
         $this->assertStringNotContainsString('xsmtpsib-rahasia', (string) DB::table('activity_logs')->where('action', 'config_mail')->value('meta'));
 
-        $this->asAdmin()->get(route('admin.config.index'))->assertSee('Dipakai periode ini')
+        $this->asAdmin()->get(route('admin.config.index'))->assertSee('Dipakai aplikasi')
             ->assertSee('id="mail_password"', false)->assertSee('value="smtp-relay.brevo.com"', false);
     }
 
@@ -78,14 +78,14 @@ class MailConfigurationTest extends TestCase
             ->assertSessionHasErrors(['mail_port', 'mail_from_address']);
         $this->asAdmin()->put(route('admin.config.mail'), $this->brevo(['mail_port' => 70000, 'mail_scheme' => 'tls', 'mail_host' => 'smtp brevo']))
             ->assertSessionHasErrors(['mail_port', 'mail_scheme', 'mail_host']);
-        $this->assertDatabaseMissing('period_integrations', ['mail_host' => 'smtp-relay.brevo.com']);
+        $this->assertDatabaseMissing('integration_settings', ['mail_host' => 'smtp-relay.brevo.com']);
     }
 
-    public function test_apply_switches_mailer_to_period_smtp_and_back_to_env(): void
+    public function test_apply_switches_mailer_to_configured_smtp_and_back_to_env(): void
     {
         $this->asAdmin()->put(route('admin.config.mail'), $this->brevo(['mail_scheme' => 'smtps', 'mail_port' => 465]))->assertSessionHasNoErrors();
 
-        MailSettings::apply($this->period);
+        MailSettings::apply();
         $this->assertSame('smtp', config('mail.default'));
         $this->assertSame('smtp-relay.brevo.com', config('mail.mailers.smtp.host'));
         $this->assertSame(465, config('mail.mailers.smtp.port'));
@@ -95,14 +95,14 @@ class MailConfigurationTest extends TestCase
 
         // Host dikosongkan = semua kolom email dihapus, kembali ke .env
         $this->asAdmin()->put(route('admin.config.mail'), ['mail_host' => ''])->assertSessionHasNoErrors();
-        $this->assertNull(PeriodIntegration::query()->where('period_id', $this->period->id)->first()->mail_password);
-        MailSettings::apply($this->period);
+        $this->assertNull(IntegrationSetting::query()->first()->mail_password);
+        MailSettings::apply();
         $this->assertSame('array', config('mail.default'));
         $this->assertSame('smtp.env.test', config('mail.mailers.smtp.host'));
         $this->assertSame('env@example.com', config('mail.from.address'));
     }
 
-    public function test_login_code_is_sent_with_the_students_period_smtp(): void
+    public function test_login_code_is_sent_with_the_configured_smtp(): void
     {
         $this->asAdmin()->put(route('admin.config.mail'), $this->brevo())->assertSessionHasNoErrors();
         $student = User::query()->where('role', 'mahasiswa')->whereHas('periods', fn ($q) => $q->where('periods.id', $this->period->id))->first()

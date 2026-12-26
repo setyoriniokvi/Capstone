@@ -10,6 +10,7 @@ use App\Models\RegistrationRule;
 use App\Models\TeamMember;
 use App\Models\User;
 use App\Support\PeriodContext;
+use App\Support\ScoringConfig;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -74,7 +75,7 @@ class PeriodSetup
 
             return $period;
         });
-        AssessmentComponent::syncConfig();
+        ScoringConfig::loadComponents();
 
         return $period;
     }
@@ -153,7 +154,7 @@ class PeriodSetup
      * F35 — satu folder Google Drive Database per milestone dokumen. Boleh diisi tautan folder atau ID-nya; kosong =
      * dokumen milestone tersebut belum disinkronkan ke Drive.
      *
-     * Dipakai Pengaturan Periode dan menu Konfigurasi (data yang sama: milestones.drive_folder_id).
+     * Dipakai kartu Folder Google Drive Database di Pengaturan Periode (milestones.drive_folder_id).
      *
      * @param  array<int|string, ?string>  $input  id milestone => tautan / ID folder
      */

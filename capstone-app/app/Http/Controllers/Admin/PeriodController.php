@@ -19,7 +19,9 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
- * F2 — Kelola Periode (admin fakultas): daftar, buat, ubah, aktif/nonaktif, hapus, dan buka Dashboard Periode.
+ * F2 — Kelola Periode (admin fakultas): daftar, buat, lihat (baca saja), ubah, aktif/nonaktif, hapus, dan buka Dashboard Periode.
+ * Pengaturan periode dibuka dalam mode baca saja (show); mode ubah (edit) dibuka dari tombol "Ubah pengaturan periode"
+ * setelah konfirmasi, agar pengaturan tidak berubah tanpa sengaja saat hanya ingin melihat.
  * Controller ini hanya memvalidasi isian; penyimpanan periode beserta pengaturannya ada di PeriodSetup.
  */
 class PeriodController extends Controller
@@ -104,12 +106,24 @@ class PeriodController extends Controller
         );
         ActivityLog::record('create_period', $period);
 
-        return redirect()->route('admin.periods.edit', $period)->with('status', 'Periode dibuat.');
+        return redirect()->route('admin.periods.show', $period)->with('status', 'Periode dibuat.');
+    }
+
+    /** Lihat pengaturan periode: halaman yang sama dengan mode ubah, semua isian & tombol ubah nonaktif. */
+    public function show(Period $period): View
+    {
+        return $this->settings($period, readonly: true);
     }
 
     public function edit(Period $period): View
     {
+        return $this->settings($period, readonly: false);
+    }
+
+    private function settings(Period $period, bool $readonly): View
+    {
         return view('admin.periods.form', [
+            'readonly' => $readonly,
             'period' => $period->load('milestones', 'assessmentWindows', 'admin'),
             'sharedPeriods' => $period->admin ? $period->admin->adminPeriods()->whereKeyNot($period->id)->get() : collect(),
             'rule' => $period->registrationRule()->with('courses', 'specializations')->first(),
@@ -123,7 +137,8 @@ class PeriodController extends Controller
         $admin = $this->validatedAdmin($request);
         $setup->update($period, $this->validatedPeriod($request), $this->validatedRule($request), (array) $request->input('drive_folders', []), $admin);
 
-        return back()->with('status', 'Periode diperbarui.');
+        // Selesai mengubah → kembali ke mode lihat
+        return redirect()->route('admin.periods.show', $period)->with('status', 'Periode diperbarui.');
     }
 
     /**

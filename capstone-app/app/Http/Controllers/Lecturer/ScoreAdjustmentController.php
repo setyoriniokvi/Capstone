@@ -26,7 +26,7 @@ class ScoreAdjustmentController extends Controller
     public function index(Request $request, ScoreCalculator $calculator): View
     {
         $period = Period::active();
-        $teams = $period ? Team::query()->where('period_id', $period->id)->where('status', 'diterima')
+        $teams = $period ? Team::query()->acceptedIn($period)
             ->whereHas('lecturers', fn ($q) => $q->where('lecturer_id', $request->user()->id)->where('role', 'pembimbing'))
             ->with(ScoreCalculator::EAGER)->orderBy('name')->get() : collect();
 

@@ -3,21 +3,19 @@
 namespace App\Services\Reminders;
 
 use App\Models\ReminderDispatch;
-use App\Services\ReminderService;
 use App\Support\MailSettings;
-use App\Support\PeriodContext;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Throwable;
 
 /**
  * F51 / F53 / F55 — pengirim pengingat langsung dari aplikasi (REMINDER_SENDER=app), pengganti workflow n8n:
- * mengambil antrean yang sama (ReminderService::claim — ambang waktu, anti-duplikat, batal bila sudah selesai),
+ * mengambil antrean yang sama (ReminderQueue::claim — ambang waktu, anti-duplikat, batal bila sudah selesai),
  * mengirim WhatsApp lewat Fonnte atau email lewat SMTP aplikasi, lalu mencatat hasilnya.
  */
 class ReminderSender
 {
-    public function __construct(private readonly ReminderService $reminders, private readonly FonnteClient $fonnte) {}
+    public function __construct(private readonly ReminderQueue $queue, private readonly FonnteClient $fonnte) {}
 
     public function enabled(): bool
     {
@@ -29,7 +27,7 @@ class ReminderSender
     {
         $result = ['sent' => 0, 'failed' => 0];
 
-        foreach ($this->reminders->claim($limit) as $item) {
+        foreach ($this->queue->claim($limit) as $item) {
             $dispatch = ReminderDispatch::query()->find($item['id']);
             if (! $dispatch) {
                 continue;
@@ -37,16 +35,15 @@ class ReminderSender
 
             try {
                 if ($item['channel'] === 'whatsapp') {
-                    // Token Fonnte milik periode reminder (menu Konfigurasi)
-                    PeriodContext::using($dispatch->period_id, fn () => $this->fonnte->send($item['recipient'], $item['message']));
+                    $this->fonnte->send($item['recipient'], $item['message']); // token Fonnte dari menu Konfigurasi
                 } else {
-                    MailSettings::apply($dispatch->period_id); // SMTP periode reminder (menu Konfigurasi)
+                    MailSettings::apply(); // SMTP dari menu Konfigurasi
                     Mail::raw($item['message'], fn ($mail) => $mail->to($item['recipient'])->subject($item['subject']));
                 }
-                $this->reminders->report($dispatch, true);
+                $this->queue->report($dispatch, true);
                 $result['sent']++;
             } catch (Throwable $e) {
-                $this->reminders->report($dispatch, false, Str::limit($e->getMessage(), 500));
+                $this->queue->report($dispatch, false, Str::limit($e->getMessage(), 500));
                 $result['failed']++;
             }
         }

@@ -1,7 +1,7 @@
 {{-- F26 / F33–F41 — Dokumen milestone tim. Judul "Dokumen Tim", nama tim di bawahnya; dropdown rentang deadline; satu kartu berisi
      milestone dokumen (dibuat admin) dikelompokkan per tanggal deadline. Pengumpulan per tim: unggahan satu
      anggota menyelesaikan milestone untuk seluruh tim. Kanan: tombol unggah (nonaktif "Sudah Dikumpulkan" setelah
-     terkumpul); di bawahnya, selebar kartu: info pengumpulan, Lihat file / Unggah file ulang, dan feedback dosen.
+     terkumpul); di bawahnya, selebar kartu: info pengumpulan dan tombol Lihat file / Unggah file ulang.
      Setelah deadline lewat, Unggah file / Unggah file ulang nonaktif; milestone yang belum dikumpulkan bertanda "Overdue" (merah).
      Mahasiswa tidak dapat menghapus pengumpulan (penghapusan hanya oleh admin). --}}
 @php
@@ -99,17 +99,6 @@
                                             <x-slot:heading>Unggah file ulang · {{ $m->name }}</x-slot:heading>
                                             @include('mahasiswa._document-upload', ['milestone' => $m, 'button' => 'Unggah file ulang'])
                                         </x-modal>
-
-                                        {{-- Feedback dosen (opsional) --}}
-                                        <div class="mt-4 rounded-lg border border-rule px-4 py-3">
-                                            <p class="text-sm font-medium text-ink">Feedback dosen</p>
-                                            @if ($doc->feedback)
-                                                <p class="mt-1 whitespace-pre-line text-sm text-ink">{{ $doc->feedback }}</p>
-                                                <p class="mt-1 text-caption text-muted">{{ $doc->feedbackBy?->name }}@if ($doc->feedback_at) · {{ $doc->feedback_at->translatedFormat('j M Y, H:i') }}@endif</p>
-                                            @else
-                                                <p class="mt-1 text-sm text-muted">Belum ada feedback.</p>
-                                            @endif
-                                        </div>
                                     </div>
                                 @endif
                             </li>

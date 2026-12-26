@@ -22,9 +22,10 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureAdminPeriod
 {
     /** Rute yang dikelola dari dashboard awal admin fakultas, tanpa periode terbuka. */
-    // admin.drive.*: kembali dari halaman persetujuan Google tidak boleh terputus karena periode belum dibuka.
+    // admin.config.* & admin.drive.*: Konfigurasi berlaku untuk seluruh periode (dibuka dari Kelola Periode); kembali dari
+    // halaman persetujuan Google tidak boleh terputus karena periode belum dibuka.
     // admin.password.*: ganti password dari menu profil tidak bergantung pada periode.
-    private const OUTSIDE = ['admin.periods.*', 'admin.milestones.*', 'admin.workspace.*', 'admin.drive.*', 'admin.password.*'];
+    private const OUTSIDE = ['admin.periods.*', 'admin.milestones.*', 'admin.workspace.*', 'admin.config.*', 'admin.drive.*', 'admin.password.*'];
 
     public function handle(Request $request, Closure $next): Response
     {

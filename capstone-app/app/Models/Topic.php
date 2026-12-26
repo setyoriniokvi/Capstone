@@ -57,7 +57,7 @@ class Topic extends Model
     /** @return list<string> nama program studi topik (boleh lebih dari satu) */
     public function programNames(): array
     {
-        $names = once(fn () => StudyProgram::query()->pluck('name', 'code'));
+        $names = StudyProgram::namesByCode();
 
         return collect($this->prodi_codes ?? [])->map(fn ($code) => $names[$code] ?? $code)->all();
     }

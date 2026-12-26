@@ -2,8 +2,7 @@
 
 namespace App\Services\Drive;
 
-use App\Models\PeriodIntegration;
-use App\Support\PeriodContext;
+use App\Models\IntegrationSetting;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -15,8 +14,8 @@ use Throwable;
 /**
  * F33–F41 — mode OAuth Google Drive (GOOGLE_DRIVE_AUTH=oauth): admin menghubungkan akun Google-nya sendiri
  * (persetujuan di halaman Google, aplikasi tidak pernah melihat password). Refresh token disimpan terenkripsi
- * (APP_KEY) per periode di storage/app/private/google-drive-oauth-{periode}.json — di luar git — lalu dipakai untuk
- * meminta access token.
+ * (APP_KEY) di storage/app/private/google-drive-oauth.json — di luar git, satu akun untuk seluruh aplikasi — lalu
+ * dipakai untuk meminta access token.
  */
 class DriveOAuth
 {
@@ -29,21 +28,14 @@ class DriveOAuth
     // Akses penuh Drive diperlukan karena folder tujuan dibuat admin sendiri (bukan oleh aplikasi); email untuk menampilkan akun terhubung.
     private const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/drive'];
 
-    /** Setiap periode menghubungkan akun Google-nya sendiri (periode konteks: Dashboard Periode / periode dokumen). */
-    private function file(): string
-    {
-        return 'google-drive-oauth-'.(PeriodContext::id() ?? 'umum').'.json';
-    }
+    private const FILE = 'google-drive-oauth.json';
 
-    private function cacheKey(): string
-    {
-        return 'gdrive.oauth.access_token.'.(PeriodContext::id() ?? 'umum');
-    }
+    private const CACHE_KEY = 'gdrive.oauth.access_token';
 
-    /** Client ID & secret OAuth sudah diisi (kartu Koneksi Google Drive, per periode). */
+    /** Client ID & secret OAuth sudah diisi (kartu Koneksi Google Drive di menu Konfigurasi). */
     public function configured(): bool
     {
-        return filled(PeriodIntegration::driveClientId()) && filled(PeriodIntegration::driveClientSecret());
+        return filled(IntegrationSetting::driveClientId()) && filled(IntegrationSetting::driveClientSecret());
     }
 
     public function redirectUri(): string
@@ -55,7 +47,7 @@ class DriveOAuth
     public function authorizationUrl(string $state): string
     {
         return self::AUTH_URL.'?'.http_build_query([
-            'client_id' => PeriodIntegration::driveClientId(),
+            'client_id' => IntegrationSetting::driveClientId(),
             'redirect_uri' => $this->redirectUri(),
             'response_type' => 'code',
             'scope' => implode(' ', self::SCOPES),
@@ -71,8 +63,8 @@ class DriveOAuth
     {
         $json = Http::asForm()->post(self::TOKEN_URL, [
             'code' => $code,
-            'client_id' => PeriodIntegration::driveClientId(),
-            'client_secret' => PeriodIntegration::driveClientSecret(),
+            'client_id' => IntegrationSetting::driveClientId(),
+            'client_secret' => IntegrationSetting::driveClientSecret(),
             'redirect_uri' => $this->redirectUri(),
             'grant_type' => 'authorization_code',
         ])->throw()->json();
@@ -86,7 +78,7 @@ class DriveOAuth
 
         $email = $this->emailFrom($json['id_token'] ?? null);
         $this->write(['refresh_token' => $json['refresh_token'], 'email' => $email, 'connected_at' => now()->toIso8601String()]);
-        Cache::put($this->cacheKey(), $json['access_token'], max(60, (int) ($json['expires_in'] ?? 3600) - 120));
+        Cache::put(self::CACHE_KEY, $json['access_token'], max(60, (int) ($json['expires_in'] ?? 3600) - 120));
 
         return $email ?? 'akun Google';
     }
@@ -111,15 +103,15 @@ class DriveOAuth
     /** Access token dari refresh token (di-cache sampai mendekati kedaluwarsa). */
     public function accessToken(): string
     {
-        if ($token = Cache::get($this->cacheKey())) {
+        if ($token = Cache::get(self::CACHE_KEY)) {
             return $token;
         }
 
         $refresh = $this->read()['refresh_token'] ?? throw new RuntimeException('Akun Google Drive belum dihubungkan. Hubungkan di menu Konfigurasi.');
         $response = Http::asForm()->post(self::TOKEN_URL, [
             'refresh_token' => $refresh,
-            'client_id' => PeriodIntegration::driveClientId(),
-            'client_secret' => PeriodIntegration::driveClientSecret(),
+            'client_id' => IntegrationSetting::driveClientId(),
+            'client_secret' => IntegrationSetting::driveClientSecret(),
             'grant_type' => 'refresh_token',
         ]);
         if ($response->json('error') === 'invalid_grant') {
@@ -133,7 +125,7 @@ class DriveOAuth
         }
 
         $json = $response->throw()->json();
-        Cache::put($this->cacheKey(), $json['access_token'], max(60, (int) ($json['expires_in'] ?? 3600) - 120));
+        Cache::put(self::CACHE_KEY, $json['access_token'], max(60, (int) ($json['expires_in'] ?? 3600) - 120));
 
         return $json['access_token'];
     }
@@ -148,8 +140,8 @@ class DriveOAuth
                 // Token tetap dihapus dari aplikasi walau pencabutan di Google gagal.
             }
         }
-        Storage::disk('local')->delete($this->file());
-        Cache::forget($this->cacheKey());
+        Storage::disk('local')->delete(self::FILE);
+        Cache::forget(self::CACHE_KEY);
     }
 
     /** Email dari id_token (diterima langsung dari endpoint token Google lewat HTTPS, jadi cukup dibaca payload-nya). */
@@ -163,11 +155,11 @@ class DriveOAuth
 
     private function read(): ?array
     {
-        if (! Storage::disk('local')->exists($this->file())) {
+        if (! Storage::disk('local')->exists(self::FILE)) {
             return null;
         }
         try {
-            return json_decode(Crypt::decryptString(Storage::disk('local')->get($this->file())), true, flags: JSON_THROW_ON_ERROR);
+            return json_decode(Crypt::decryptString(Storage::disk('local')->get(self::FILE)), true, flags: JSON_THROW_ON_ERROR);
         } catch (Throwable) {
             return null; // APP_KEY berganti → token tidak terbaca, perlu dihubungkan ulang
         }
@@ -175,6 +167,6 @@ class DriveOAuth
 
     private function write(array $data): void
     {
-        Storage::disk('local')->put($this->file(), Crypt::encryptString(json_encode($data)));
+        Storage::disk('local')->put(self::FILE, Crypt::encryptString(json_encode($data)));
     }
 }

@@ -8,11 +8,12 @@ use App\Models\ReminderDispatch;
 use App\Models\ReminderRule;
 use App\Models\User;
 use App\Services\Reminders\FonnteClient;
+use App\Services\Reminders\PendingWork;
+use App\Services\Reminders\ReminderQueue;
 use App\Services\Reminders\ReminderSender;
-use App\Services\ReminderService;
 use App\Support\MailSettings;
 use App\Support\PeriodContext;
-use App\Support\Sorting;
+use App\Support\PhoneNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -22,7 +23,7 @@ use Throwable;
 
 /**
  * F50 / F52 / F55 / F56 — Reminder Otomatis: aturan per jenis deadline (jam sebelum deadline, media, pesan tulisan admin),
- * kirim manual ke semua dosen yang belum menilai, uji kirim WhatsApp/email, dan riwayat pengiriman.
+ * kirim manual ke semua dosen yang belum menilai, dan uji kirim WhatsApp/email. Riwayat pengiriman ada di menu Log (tab Log Reminder).
  */
 class ReminderController extends Controller
 {
@@ -36,33 +37,10 @@ class ReminderController extends Controller
             'rules' => ReminderRule::query()->get()
                 ->sortBy(fn (ReminderRule $r) => [$order[$r->deadlineKey()] ?? PHP_INT_MAX, -$r->hours_before])->values(),
             'deadlineOptions' => $options,
-            'dispatches' => $this->dispatches($request),
             'automationReady' => filled(config('capstone.automation.token')),
             'appSender' => $sender->enabled(),
             'fonnteReady' => $fonnte->configured(),
         ]);
-    }
-
-    /** Riwayat pengiriman (log): bawaan Waktu turun (terbaru di atas). */
-    private function dispatches(Request $request)
-    {
-        // Log pengiriman periode yang sedang dibuka (beberapa periode boleh aktif bersamaan).
-        $query = ReminderDispatch::query()->where('period_id', Period::workspace()?->id)->with('lecturer')
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
-            ->when($request->filled('kanal'), fn ($q) => $q->where('channel', $request->string('kanal')))
-            // Cari: nama / email dosen, penerima (nomor WA / email), atau isi pekerjaan
-            ->when($request->filled('q'), function ($q) use ($request) {
-                $term = '%'.trim((string) $request->string('q')).'%';
-                $q->where(fn ($w) => $w->where('recipient', 'like', $term)->orWhere('payload', 'like', $term)
-                    ->orWhereHas('lecturer', fn ($u) => $u->where('name', 'like', $term)->orWhere('email', 'like', $term)));
-            });
-        Sorting::apply($query, $request, [
-            'waktu' => 'created_at',
-            'nama' => fn ($q, $dir) => $q->orderBy(User::query()->select('name')->whereColumn('users.id', 'reminder_dispatches.lecturer_id')->limit(1), $dir),
-            'kategori' => 'status',
-        ], 'waktu', 'desc');
-
-        return $query->paginate(30)->withQueryString();
     }
 
     public function store(Request $request): RedirectResponse
@@ -95,26 +73,26 @@ class ReminderController extends Controller
     }
 
     /** Kirim reminder manual (WhatsApp & email) ke semua dosen yang masih punya penilaian belum lengkap. */
-    public function sendManual(Request $request, ReminderService $reminders, ReminderSender $sender): RedirectResponse
+    public function sendManual(Request $request, PendingWork $work, ReminderQueue $queue, ReminderSender $sender): RedirectResponse
     {
         $period = Period::workspace();
-        $lecturerIds = $period ? $reminders->incompleteAssessments($period)->where('done', false)->pluck('lecturer.id')->unique() : collect();
+        $lecturerIds = $period ? $work->incompleteAssessments($period)->where('done', false)->pluck('lecturer.id')->unique() : collect();
         if ($lecturerIds->isEmpty()) {
             return back()->with('status', 'Semua dosen sudah lengkap menilai; tidak ada reminder yang dikirim.');
         }
 
-        $count = $reminders->queueManual(User::query()->whereIn('id', $lecturerIds)->get(), ['whatsapp', 'email'], $request->user());
+        $count = $queue->queueManual(User::query()->whereIn('id', $lecturerIds)->get(), ['whatsapp', 'email'], $request->user());
         if (! $sender->enabled()) {
             return back()->with('status', "{$count} reminder untuk {$lecturerIds->count()} dosen masuk antrean workflow n8n.");
         }
         $result = $sender->sendQueued();
 
         return back()->with('status', "Reminder manual untuk {$lecturerIds->count()} dosen: {$result['sent']} terkirim"
-            .($result['failed'] ? ", {$result['failed']} gagal (lihat Riwayat pengiriman)" : '').'.');
+            .($result['failed'] ? ", {$result['failed']} gagal (lihat menu Log → Log Reminder)" : '').'.');
     }
 
     /** Uji kirim pesan ke nomor WhatsApp dan/atau email (minimal salah satu). */
-    public function test(Request $request, FonnteClient $fonnte, ReminderService $reminders): RedirectResponse
+    public function test(Request $request, FonnteClient $fonnte): RedirectResponse
     {
         $data = $request->validate([
             'test_phone' => ['nullable', 'required_without:test_email', 'string', 'max:20', 'regex:/^[0-9+\s-]{8,20}$/'],
@@ -130,7 +108,7 @@ class ReminderController extends Controller
         $sent = [];
         $errors = [];
         if (filled($data['test_phone'] ?? null)) {
-            $target = $reminders->normalizePhone($data['test_phone']);
+            $target = PhoneNumber::international($data['test_phone']);
             try {
                 $fonnte->send($target, $data['test_message']);
                 $sent[] = "WhatsApp {$target}";
@@ -140,7 +118,7 @@ class ReminderController extends Controller
         }
         if (filled($data['test_email'] ?? null)) {
             try {
-                MailSettings::apply(Period::workspace());
+                MailSettings::apply();
                 Mail::raw($data['test_message'], fn ($mail) => $mail->to($data['test_email'])->subject('[Capstone] Uji reminder'));
                 $sent[] = "email {$data['test_email']}";
             } catch (Throwable $e) {

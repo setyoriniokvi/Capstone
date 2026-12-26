@@ -59,7 +59,7 @@ class ScreeningService
         }
 
         $passed = collect($checks)->where('passed', true)->count();
-        $score = $checks === [] ? 0 : (int) round($passed / count($checks) * 100);
+        $score = (int) round($passed / count($checks) * 100);
 
         return ['checks' => $checks, 'score' => $score, 'passed' => $passed === count($checks)];
     }
@@ -123,7 +123,7 @@ class ScreeningService
      * Ringkasan screening per syarat tingkat tim untuk halaman Tim Saya: SKS, prasyarat mata kuliah,
      * multikultural, multidisiplin — mengikuti aturan registrasi prodi tim pada periode (F5).
      *
-     * @return array{prodi: ?string, checks: list<array{label: string, passed: bool, detail: string}>}
+     * @return array{checks: list<array{label: string, passed: bool, detail: string}>}
      */
     public function summary(Team $team): array
     {

@@ -12,6 +12,7 @@ use App\Models\Period;
 use App\Models\ScoreAdjustment;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\RawScoreSheet;
 use App\Services\RecapExporter;
 use App\Services\ScoreCalculator;
 use App\Support\PeriodContext;
@@ -104,13 +105,13 @@ class AssessmentRevisionTest extends TestCase
             ->assertSee('CLO 1')->assertSee('CLO 8')->assertSee('Dokumen')->assertSee('Nilai')->assertSee('1.1')->assertSee('Teman 1');
         $this->assertTrue($combined->viewData('groups')->flatten()->contains(fn ($i) => $i->scheme === 'dokumen'));
         $calculator = app(ScoreCalculator::class);
-        $row = $calculator->rawIndicatorsForTeam($this->team, 'proposal')->first();
+        $row = app(RawScoreSheet::class)->byIndicator($this->team, 'proposal')->first();
         $this->assertTrue($row['ready']);
         foreach ($row['cells'] as $cell) {
             $this->assertEqualsWithDelta($cell['doc'], AssessmentComponent::levelValue($cell['level']), 0.0001);
         }
         // Total per indikator sama dengan total assessment rangkuman CLO
-        $this->assertEqualsWithDelta($calculator->rawForTeam($this->team)->first()['components']['proposal']['total'], $row['total'], 0.0001);
+        $this->assertEqualsWithDelta(app(RawScoreSheet::class)->byClo($this->team)->first()['components']['proposal']['total'], $row['total'], 0.0001);
 
         // Tautan lama ?bentuk= diarahkan ke Per Assessment/CLO
         $this->asAdmin()->get(route('admin.raw-scores.index', ['bentuk' => 'peer_review']))->assertOk()->assertSee('Teman 1')->assertDontSee('Rata-rata nilai');

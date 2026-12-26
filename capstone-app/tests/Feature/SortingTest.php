@@ -56,7 +56,8 @@ class SortingTest extends TestCase
         $this->asAdmin()->get(route('admin.logs.index', ['urut' => 'nama']))->assertOk()->assertDontSee('id="urut-log"', false);
         $this->asAdmin()->get(route('admin.logs.index', ['tab' => 'drive', 'urut' => 'tim']))->assertOk()->assertSee('id="urut-dokumen"', false);
         $this->asAdmin()->get(route('admin.monitoring.progress', ['urut' => 'kategori', 'arah' => 'desc']))->assertOk()->assertSee('id="urut-progres"', false);
-        $this->asAdmin()->get(route('admin.reminders.index', ['urut' => 'nama']))->assertOk()->assertSee('id="urut-pengiriman"', false);
+        $this->asAdmin()->get(route('admin.logs.index', ['tab' => 'reminder', 'urut' => 'nama']))->assertOk()->assertSee('id="urut-pengiriman"', false);
+        $this->asAdmin()->get(route('admin.reminders.index'))->assertOk()->assertDontSee('id="urut-pengiriman"', false);
         $this->asAdmin()->get(route('admin.teams.index', ['urut' => 'kategori']))->assertOk();
     }
 

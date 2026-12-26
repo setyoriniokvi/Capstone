@@ -5,12 +5,11 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToPeriod;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
-use Throwable;
 
 /**
  * F13 — bentuk penilaian (master data). "roles" = siapa yang mengisi: pembimbing, penguji (boleh keduanya),
- * atau mahasiswa (peer review). Daftar aktif dicerminkan ke config('capstone.components') agar seluruh kode
- * membaca satu sumber: [key => ['label', 'role' (penilai pertama), 'roles']].
+ * atau mahasiswa (peer review). Daftar periode konteks dicerminkan ke config('capstone.components') oleh
+ * App\Support\ScoringConfig, sehingga seluruh kode membaca satu sumber: [key => ['label', 'role' (penilai pertama), 'roles']].
  */
 class AssessmentComponent extends Model
 {
@@ -89,22 +88,6 @@ class AssessmentComponent extends Model
     public function rolesLabel(): string
     {
         return collect($this->roles)->map(fn ($r) => self::LECTURER_ROLES[$r] ?? ucfirst($r))->implode(' & ');
-    }
-
-    /** Muat daftar bentuk penilaian dari database ke config; bawaan config dipakai bila tabel belum tersedia. */
-    public static function syncConfig(): void
-    {
-        try {
-            $rows = static::query()->orderBy('sort_order')->orderBy('id')->get()
-                ->mapWithKeys(fn (self $c) => [$c->key => ['label' => $c->label, 'role' => $c->roles[0] ?? null, 'roles' => $c->roles,
-                    'document_types' => $c->document_types ?? [], 'formula' => self::normalizeFormula($c->formula)]])
-                ->all();
-        } catch (Throwable) {
-            $rows = [];
-        }
-
-        config(['capstone.components' => $rows ?: collect(config('capstone.default_components'))
-            ->map(fn ($c) => $c + ['roles' => [$c['role']]])->all()]);
     }
 
     /**

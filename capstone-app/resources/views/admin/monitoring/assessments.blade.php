@@ -1,4 +1,10 @@
-{{-- F12 — Monitoring penilaian (admin). Baris filter: Cari (langsung di browser) · Sort · Peran · Status.
+{{-- F12 — Report & Reminder (admin), dua tab:
+     • Dosen (?tab=dosen, bawaan) — monitoring penilaian + kirim reminder ke dosen terpilih (rincian di bawah).
+     • Mahasiswa (?tab=mahasiswa) — per mahasiswa: dokumen tim yang belum dikumpulkan (milestone Dokumen yang sudah dibuka)
+       dan peer review yang belum diisi. Hanya laporan, tanpa kirim reminder (admin/monitoring/_students).
+     Status bawaan kedua tab: "Belum" (yang masih punya pekerjaan tertunda); pilih Semua untuk melihat yang sudah lengkap.
+     Riwayat pengiriman reminder ada di menu Log (tab Log Reminder).
+     Tab Dosen — Baris filter: Cari (langsung di browser) · Sort · Peran · Status.
      Tabel: centang | Dosen (+ kontak ringkas) | Tim Uji | Tim Bimbing | Komponen Penilaian (sudah dinilai / jumlah tim per
      bentuk penilaian, sebaris) | Status (Lengkap / Belum lengkap x/y) | Reminder terakhir. Sel kosong = "-" di tengah. Bawah tabel: kanal & Kirim reminder ke dosen
      terpilih, lalu "Tampilkan [10] data" (10 / 25 / 50 / 100 / Semua) + ‹ 1 2 3 ›. Cari, urut, Peran, Status, pilih & halaman berjalan di
@@ -9,11 +15,25 @@
     // Sel kosong: "-" di tengah (horizontal & vertikal)
     $emptyCell = 'text-center !align-middle text-muted';
 @endphp
-<x-layouts.app title="Penilaian & Reminder">
-    <x-page-head title="Monitoring penilaian" />
+<x-layouts.app title="Report & Reminder">
+    <x-page-head title="Report & Reminder" />
+
+    {{-- Tab --}}
+    <section class="panel mb-6 p-2" aria-label="Jenis report">
+        <nav class="grid gap-1 sm:grid-cols-2">
+            @foreach ($tabs as $key => $label)
+                <a href="{{ route('admin.monitoring.assessments', $key === 'dosen' ? [] : ['tab' => $key]) }}" @if ($tab === $key) aria-current="page" @endif
+                   class="flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium {{ $tab === $key ? 'bg-brand-tint text-brand-deep' : 'text-muted hover:bg-sunken hover:text-ink' }}">
+                    {{ $label }}
+                </a>
+            @endforeach
+        </nav>
+    </section>
 
     @if (! $period)
         <div class="panel"><x-empty title="Belum ada periode aktif" icon="calendar-days" /></div>
+    @elseif ($tab === 'mahasiswa')
+        @include('admin.monitoring._students')
     @else
         <section x-data="bulkApproval" data-page-size="10" data-sort-scope @sorted="apply" class="panel overflow-hidden" aria-label="Monitoring penilaian dosen">
             {{-- Cari, Sort, Peran & Status semuanya langsung di browser (tanpa memuat ulang) --}}
@@ -28,7 +48,7 @@
                 <div><label class="field-label" for="peran">Peran</label>
                     <select id="peran" name="peran" data-filter="peran" class="input" @change="filter"><option value="">Semua</option><option value="pembimbing" @selected(request('peran') === 'pembimbing')>Pembimbing</option><option value="penguji" @selected(request('peran') === 'penguji')>Penguji</option></select></div>
                 <div><label class="field-label" for="status">Status</label>
-                    <select id="status" name="status" data-filter="status" class="input" @change="filter"><option value="">Semua</option><option value="belum" @selected(request('status') === 'belum')>Belum dinilai</option><option value="lengkap" @selected(request('status') === 'lengkap')>Sudah dinilai</option></select></div>
+                    <select id="status" name="status" data-filter="status" class="input" @change="filter"><option value="">Semua</option><option value="belum" @selected(request('status', 'belum') === 'belum')>Belum dinilai</option><option value="lengkap" @selected(request('status') === 'lengkap')>Sudah dinilai</option></select></div>
             </div>
 
             @if ($rows->isEmpty())

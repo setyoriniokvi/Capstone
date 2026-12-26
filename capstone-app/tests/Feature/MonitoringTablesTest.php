@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Models\Document;
 use App\Models\Period;
+use App\Models\Team;
 use App\Models\User;
+use App\Services\Reminders\PendingWork;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** Tabel Monitoring penilaian, Rekap Nilai, dan urutan menu Pemantauan admin. */
+/** Report & Reminder (tab Dosen / Mahasiswa), Log Reminder, Rekap Nilai, dan urutan menu Pemantauan admin. */
 class MonitoringTablesTest extends TestCase
 {
     use RefreshDatabase;
@@ -37,6 +40,44 @@ class MonitoringTablesTest extends TestCase
             ->assertSee('tim)')->assertDontSee('<th>Kontak</th>', false)
             ->getContent();
         $this->assertMatchesRegularExpression('/Belum dinilai|Sudah dinilai/', $html);
+        // Tab Dosen bawaan: judul Report & Reminder, tab Mahasiswa, status bawaan "Belum dinilai", tombol kirim reminder
+        $this->assertStringContainsString('Report &amp; Reminder', $html);
+        $this->assertStringContainsString(route('admin.monitoring.assessments', ['tab' => 'mahasiswa']), $html);
+        $this->assertStringContainsString('<option value="belum" selected>Belum dinilai</option>', $html);
+        $this->assertStringContainsString('Kirim reminder ke dosen terpilih', $html);
+    }
+
+    public function test_student_tab_lists_missing_documents_and_peer_reviews_without_reminder(): void
+    {
+        $period = Period::active();
+        $team = Team::query()->where('period_id', $period->id)->where('status', 'diterima')->firstOrFail();
+        $milestone = $period->milestones()->where('kind', 'dokumen')->firstOrFail();
+        // Milestone sudah dibuka & lewat deadline, tim belum mengumpulkan
+        $milestone->update(['starts_at' => now()->subWeeks(2), 'due_at' => now()->subDay()]);
+        Document::query()->where('team_id', $team->id)->where('milestone_id', $milestone->id)->update(['state' => 'dihapus']);
+        $student = $team->members()->where('invite_status', 'diterima')->firstOrFail()->user;
+
+        $html = $this->actingAs($this->admin)->get(route('admin.monitoring.assessments', ['tab' => 'mahasiswa']))->assertOk()
+            ->assertSee('aria-current="page"', false)
+            ->assertSeeInOrder(['<th>Mahasiswa</th>', '<th>Tim</th>', '<th>Dokumen belum dikumpulkan</th>', '<th>Peer review</th>', '<th>Status</th>'], false)
+            ->assertSeeInOrder(['id="cari-mahasiswa"', 'id="urut-report-mahasiswa"', 'id="kekurangan"', 'id="status-mahasiswa"'], false)
+            ->assertSee($student->name)->assertSee($milestone->name)->assertSee('lewat deadline')->assertSee('rekan dinilai')
+            ->assertDontSee('Kirim reminder ke dosen terpilih')->assertDontSee('name="lecturer_ids[]"', false)
+            ->getContent();
+        $this->assertStringContainsString('data-filter-kekurangan="dokumen', $html);
+
+        $rows = app(PendingWork::class)->incompleteStudentWork($period);
+        $row = $rows->first(fn ($r) => $r['student']->is($student));
+        $this->assertTrue($row['documents']->contains('id', $milestone->id));
+        $this->assertFalse($row['complete']);
+    }
+
+    public function test_reminder_history_moved_to_log(): void
+    {
+        $this->actingAs($this->admin)->get(route('admin.reminders.index'))->assertOk()
+            ->assertDontSee('<h2 class="panel-title">Riwayat pengiriman', false)->assertSee(route('admin.logs.index', ['tab' => 'reminder']), false);
+        $this->actingAs($this->admin)->get(route('admin.logs.index', ['tab' => 'reminder']))->assertOk()
+            ->assertSee('Log Reminder')->assertSee('Riwayat pengiriman reminder')->assertSee('name="tab" value="reminder"', false);
     }
 
     public function test_document_sync_uses_search_sort_status_dropdown_and_page_size(): void
@@ -60,6 +101,6 @@ class MonitoringTablesTest extends TestCase
     public function test_reminder_menu_sits_above_document_sync(): void
     {
         $this->actingAs($this->admin)->get(route('admin.dashboard'))->assertOk()
-            ->assertSeeInOrder(['Tim Mahasiswa', 'Penilaian &amp; Reminder', 'Reminder Otomatis', 'Raw Data Penilaian', 'Rekap Penilaian'], false);
+            ->assertSeeInOrder(['Tim Mahasiswa', 'Report &amp; Reminder', 'Reminder Otomatis', 'Raw Data Penilaian', 'Rekap Penilaian'], false);
     }
 }

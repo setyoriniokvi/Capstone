@@ -125,7 +125,7 @@ Restore dianggap berhasil kalau jumlah tim, mahasiswa, dan penilaian di database
 
 ## 8. Daftar periksa sebelum go-live
 
-- [ ] `APP_ENV=production`, `APP_DEBUG=false`, `DEV_LOGIN=false`
+- [ ] `APP_ENV=production`, `APP_DEBUG=false`
 - [ ] `APP_URL` memakai `https://` dan domain yang benar
 - [ ] `SESSION_SECURE_COOKIE=true`; HTTPS aktif (http otomatis dialihkan ke https oleh `public/.htaccess`)
 - [ ] `LECTURER_DEFAULT_PASSWORD` sudah diganti dari `12345678`

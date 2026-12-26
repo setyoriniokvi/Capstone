@@ -116,7 +116,7 @@
          Jenis dokumen). Per jenis: revisi terbaru (nomor revisi, waktu unggah) + Lihat (tab baru) & Unduh. --}}
     @php
         $docTypes = config("capstone.components.{$componentKey}.document_types") ?? [];
-        $teamDocs = $docTypes ? $team->documents()->whereIn('document_type', $docTypes)->where('state', 'aktif')->get()->keyBy('document_type') : collect();
+        $teamDocs = $docTypes ? $team->documents()->whereIn('document_type', $docTypes)->where('state', 'aktif')->with('latestVersion')->get()->keyBy('document_type') : collect();
     @endphp
     @if ($docTypes)
         <section class="panel mb-6" aria-labelledby="dokumen-tim-judul">
@@ -125,7 +125,7 @@
                 @foreach ($docTypes as $type)
                     @php
                         $typeLabel = config("capstone.document_types.{$type}", $type);
-                        $file = $teamDocs->get($type)?->versions()->first();
+                        $file = $teamDocs->get($type)?->latestVersion;
                     @endphp
                     <li class="flex flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center sm:px-6">
                         <div class="min-w-0 flex-1">

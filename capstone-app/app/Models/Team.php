@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -48,6 +49,12 @@ class Team extends Model
             ->get()
             ->sortByDesc(fn (Team $t) => max((string) $t->updated_at, (string) $t->logbooks_max_updated_at, (string) $t->documents_max_updated_at))
             ->values();
+    }
+
+    /** Tim yang registrasinya diterima pada periode tersebut. */
+    public function scopeAcceptedIn(Builder $q, Period $period): Builder
+    {
+        return $q->where('period_id', $period->id)->where('status', 'diterima');
     }
 
     public function leader(): BelongsTo

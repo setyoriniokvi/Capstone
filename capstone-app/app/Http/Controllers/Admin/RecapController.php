@@ -23,10 +23,9 @@ class RecapController extends Controller
 
         return view('shared.recap', [
             'results' => $results,
-            'clos' => $calculator->clos(),
             // Kolom Komponen penilaian × CLO (judul bertingkat: bentuk penilaian → CLO), sama dengan ekspor iGadis
             'columns' => collect($exporter->igadisColumns()),
-            'exportRoute' => 'admin.recap.export',
+            'exporter' => $exporter,
         ]);
     }
 
@@ -46,7 +45,7 @@ class RecapController extends Controller
             return collect();
         }
 
-        return Team::query()->where('period_id', $period->id)->where('status', 'diterima')
+        return Team::query()->acceptedIn($period)
             ->with(ScoreCalculator::EAGER)->orderBy('name')->get()
             ->map(fn (Team $team) => ['team' => $team] + $calculator->forTeam($team));
     }

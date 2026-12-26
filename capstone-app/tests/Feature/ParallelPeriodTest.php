@@ -6,7 +6,7 @@ use App\Models\LecturerProfile;
 use App\Models\Period;
 use App\Models\ReminderDispatch;
 use App\Models\User;
-use App\Services\ReminderService;
+use App\Services\Reminders\ReminderQueue;
 use App\Support\PeriodContext;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -110,7 +110,7 @@ class ParallelPeriodTest extends TestCase
 
     public function test_reminders_are_queued_per_active_period(): void
     {
-        app(ReminderService::class)->queueDue(now()->addWeeks(16));
+        app(ReminderQueue::class)->queueDue(now()->addWeeks(16));
         $this->assertSame(0, ReminderDispatch::query()->whereNull('period_id')->count());
     }
 }

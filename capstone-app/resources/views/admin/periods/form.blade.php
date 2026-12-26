@@ -1,5 +1,9 @@
+{{-- Pengaturan periode, tiga mode: Periode baru (create), Lihat (show, $readonly = true: semua isian & tombol ubah
+     nonaktif lewat <fieldset disabled>, tabel & timeline tetap bisa digeser), dan Ubah (edit, dibuka dari tombol "Ubah
+     pengaturan periode" setelah konfirmasi). --}}
 @php
     $editing = $period->exists;
+    $readonly = $editing && ($readonly ?? false);
     $dt = fn ($v) => $v ? $v->format('Y-m-d\TH:i') : '';
     // Bentuk penilaian dosen (peer review diisi mahasiswa, tidak dijadwalkan di sini) — disiapkan PeriodController.
     $components = $lecturerComponents;
@@ -14,7 +18,12 @@
 <x-layouts.app :title="$editing ? $period->name : 'Periode baru'">
     <x-page-head :title="$editing ? $period->name : 'Periode baru'">
         <x-slot:actions>
-            <a href="{{ route('admin.periods.index') }}" class="btn btn-ghost">Kembali</a>
+            <a href="{{ $editing && ! $readonly ? route('admin.periods.show', $period) : route('admin.periods.index') }}" class="btn btn-ghost">Kembali</a>
+            @if ($readonly)
+                <form method="GET" action="{{ route('admin.periods.edit', $period) }}" data-confirm="Anda ingin mengubah pengaturan periode ini?" data-confirm-label="Ubah" data-confirm-tone="positive">
+                    <button class="btn btn-secondary"><x-heroicon-o-pencil-square class="h-5 w-5" />Ubah pengaturan periode</button>
+                </form>
+            @endif
             @if ($editing)
                 <form method="POST" action="{{ route('admin.workspace.enter', $period) }}">@csrf<button class="btn btn-primary">Buka dashboard periode</button></form>
             @endif
@@ -23,6 +32,12 @@
             @endif
         </x-slot:actions>
     </x-page-head>
+
+    @if ($readonly)
+        <p class="mb-6 rounded-lg border border-rule bg-sunken px-4 py-3 text-sm text-muted">
+            <span class="font-medium text-ink">Mode lihat saja.</span> Klik <span class="font-medium text-ink">Ubah pengaturan periode</span> di atas untuk mengubah pengaturan periode ini.
+        </p>
+    @endif
 
     {{-- Isian periode berada di beberapa kartu; kartu Milestone (form sendiri) disisipkan di antaranya, jadi isian memakai atribut form="period-form". --}}
     <form id="period-form" method="POST" action="{{ $editing ? route('admin.periods.update', $period) : route('admin.periods.store') }}">
@@ -38,6 +53,7 @@
             <input type="hidden" form="period-form" name="draft_milestones" value="{{ old('draft_milestones', '[]') }}">
             <template data-doc-icon><x-heroicon-s-document-text class="h-2 w-2 sm:h-2.5 sm:w-2.5" /></template>
         @endunless
+        <fieldset class="min-w-0 space-y-6" @disabled($readonly)>
         <section class="panel">
             <div class="panel-head"><h2 class="panel-title">Identitas periode</h2></div>
             <div class="panel-body grid gap-4 sm:grid-cols-2">
@@ -122,10 +138,12 @@
                 </x-field>
             </div>
         </section>
+        </fieldset>
 
         @if ($editing)
         <x-capstone-timeline :period="$period" :list="false" />
 
+        <fieldset class="min-w-0" @disabled($readonly)>
         <section class="panel">
             <div class="panel-head">
                 <h2 class="panel-title">Milestone</h2>
@@ -166,6 +184,7 @@
                 </x-modal>
             </div>
         </section>
+        </fieldset>
         @else
         {{-- Periode baru: Timeline muncul setelah tanggal mulai & selesai diisi; milestone disusun di browser --}}
         <section class="panel min-w-0 p-5 sm:p-6" x-show="hasRange" x-cloak aria-labelledby="timeline-draf">
@@ -216,12 +235,12 @@
                                     <td class="tabular {{ $w ? 'text-ink' : 'text-muted' }}">{{ $w ? $w->opens_at->translatedFormat('j M Y, H:i') : 'Belum diatur' }}</td>
                                     <td class="tabular {{ $w ? 'text-ink' : 'text-muted' }}">{{ $w ? $w->due_at->translatedFormat('j M Y, H:i') : 'Belum diatur' }}</td>
                                     <td>
-                                        <div class="flex justify-end gap-1">
+                                        <fieldset class="flex justify-end gap-1" @disabled($readonly)>
                                             <button type="button" class="btn btn-secondary btn-sm" @click="toggle" :aria-expanded="expanded">Ubah</button>
                                             <form method="POST" action="{{ route('admin.periods.components.destroy', [$period, $c]) }}" data-confirm="Hapus bentuk penilaian “{{ $c->label }}”? Jadwal di semua periode dan bobotnya di CLO & indikator ikut terhapus.">@csrf @method('DELETE')
                                                 <button class="btn btn-ghost btn-sm text-bad-ink" aria-label="Hapus {{ $c->label }}">Hapus</button>
                                             </form>
-                                        </div>
+                                        </fieldset>
                                         <x-modal width="sm:max-w-xl">
                                             <x-slot:heading>Ubah bentuk penilaian · {{ $c->label }}</x-slot:heading>
                                             @include('admin.periods._component-fields', ['c' => $c, 'w' => $w, 'docTypes' => $docTypes, 'action' => route('admin.periods.components.update', [$period, $c]), 'method' => 'PUT', 'submit' => 'Simpan'])
@@ -234,7 +253,7 @@
                 </x-scroll-pager>
                 {{-- Tambah bentuk penilaian lewat modal di atas halaman; terbuka lagi bila simpan gagal validasi. --}}
                 <div x-data="registrationForm" data-open="{{ old('_component') === 'baru' && $errors->any() ? 'true' : 'false' }}" class="border-t border-rule px-4 py-4 sm:px-6">
-                    <button type="button" class="btn btn-secondary" @click="open" :aria-expanded="expanded">
+                    <button type="button" class="btn btn-secondary" @click="open" :aria-expanded="expanded" @disabled($readonly)>
                         <x-heroicon-o-plus class="h-5 w-5" /> Tambah Jadwal Penilaian
                     </button>
                     <x-modal width="sm:max-w-xl">
@@ -325,6 +344,7 @@
         </section>
 
         {{-- Aturan tambahan periode: syarat log bimbingan (dipakai berdasarkan jenis dokumen milestone). --}}
+        <fieldset class="min-w-0 space-y-6" @disabled($readonly)>
         <section class="panel">
             <div class="panel-head">
                 <h2 class="panel-title">Aturan tambahan</h2>
@@ -414,20 +434,23 @@
                         <p class="mt-0.5 text-muted">Password berlaku untuk semua periode berikut, dan admin prodi dapat berganti ke periode ini lewat menu periode:</p>
                         <ul class="mt-2 space-y-1">
                             @foreach ($shared as $other)
-                                <li><a href="{{ route('admin.periods.edit', $other) }}" class="link">{{ $other->name }}</a> <span class="text-muted">· {{ $other->prodi_name }} · {{ $other->label() }}</span></li>
+                                <li><a href="{{ route('admin.periods.show', $other) }}" class="link">{{ $other->name }}</a> <span class="text-muted">· {{ $other->prodi_name }} · {{ $other->label() }}</span></li>
                             @endforeach
                         </ul>
                     </div>
                 @endif
             </div>
         </section>
+        </fieldset>
 
     </div>
 
-    {{-- Tombol simpan utama: paling bawah, selebar konten --}}
-    <div class="mt-8">
-        <button form="period-form" class="btn btn-primary min-h-[56px] w-full text-base" data-once>
-            <x-heroicon-o-check class="h-5 w-5" /> {{ $editing ? 'Simpan Periode' : 'Buat Periode' }}
-        </button>
-    </div>
+    {{-- Tombol simpan utama: paling bawah, selebar konten (mode lihat: tidak ada yang disimpan) --}}
+    @unless ($readonly)
+        <div class="mt-8">
+            <button form="period-form" class="btn btn-primary min-h-[56px] w-full text-base" data-once>
+                <x-heroicon-o-check class="h-5 w-5" /> {{ $editing ? 'Simpan Periode' : 'Buat Periode' }}
+            </button>
+        </div>
+    @endunless
 </x-layouts.app>

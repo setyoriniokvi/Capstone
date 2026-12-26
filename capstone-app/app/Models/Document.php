@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Document extends Model
 {
@@ -38,17 +39,6 @@ class Document extends Model
         return $this->belongsTo(User::class, 'owner_id');
     }
 
-    public function feedbackBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'feedback_by');
-    }
-
-    /** Tautan file di Google Drive, bila sudah tersinkron. */
-    public function driveUrl(): ?string
-    {
-        return $this->drive_file_id ? "https://drive.google.com/file/d/{$this->drive_file_id}/view" : null;
-    }
-
     public function versions(): HasMany
     {
         return $this->hasMany(DocumentVersion::class)->orderByDesc('revision_no');
@@ -59,9 +49,10 @@ class Document extends Model
         return $this->belongsTo(DocumentVersion::class, 'current_version_id');
     }
 
-    public function latestVersion(): ?DocumentVersion
+    /** Revisi terbaru yang diunggah; muat dengan with('documents.latestVersion') untuk daftar dokumen. */
+    public function latestVersion(): HasOne
     {
-        return $this->versions()->first();
+        return $this->hasOne(DocumentVersion::class)->ofMany('revision_no', 'max');
     }
 
     public function typeLabel(): string

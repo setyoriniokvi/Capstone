@@ -22,18 +22,17 @@ class DocumentController extends StudentController
     /** Pilihan rentang tampilan: semua milestone, atau deadline dalam 7 / 30 hari ke depan. */
     public const RANGES = ['semua' => 'Semua', '7' => '7 hari ke depan', '30' => '30 hari ke depan'];
 
-    public function index(Request $request, DocumentService $documents): View
+    public function index(Request $request): View
     {
         $period = $this->period();
         $team = $this->team();
         $range = array_key_exists((string) $request->query('rentang'), self::RANGES) ? (string) $request->query('rentang') : 'semua';
 
-        $milestones = $period->milestones()->where('kind', 'dokumen')->orderBy('due_at')->get()
-            ->values(); // rentang deadline disaring di browser (data-filter-rentang); ?rentang hanya pilihan awal
+        $milestones = $period->milestones()->where('kind', 'dokumen')->orderBy('due_at')->get(); // rentang deadline disaring di browser (data-filter-rentang); ?rentang hanya pilihan awal
 
         // Dokumen aktif tim per milestone (satu per milestone).
         $submissions = $team ? Document::query()->where('team_id', $team->id)->where('state', 'aktif')
-            ->with(['versions.uploader:id,name', 'feedbackBy:id,name'])->latest('updated_at')->get()->unique('milestone_id')->keyBy('milestone_id') : collect();
+            ->with('versions.uploader:id,name')->latest('updated_at')->get()->unique('milestone_id')->keyBy('milestone_id') : collect();
 
         return view('mahasiswa.documents', [
             'team' => $team,
@@ -78,12 +77,6 @@ class DocumentController extends StudentController
         }
 
         return back()->with('status', $message);
-    }
-
-    /** Seluruh anggota tim boleh mengelola pengumpulan timnya. */
-    private function authorizeTeam(Document $document): void
-    {
-        abort_unless($document->team_id === $this->team()?->id, 403, 'Dokumen ini bukan milik tim Anda.');
     }
 
     /** PRD 8.2 — topik harus berstatus diterima sebelum unggah dokumen. */

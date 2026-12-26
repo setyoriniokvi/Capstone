@@ -5,12 +5,11 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToPeriod;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
-use Throwable;
 
 /**
  * F28 — satu aspek rubrik peer review: nama, definisi, dan deskripsi 5 level (diatur admin di Rubrik Peer Review).
  * Level 1–5 bernilai 0 / 50 / 65 / 75 / 90 (POINTS); nilai inilah yang disimpan di peer_reviews.score.
- * Dimuat ke config('capstone.peer_aspects') & config('peer_rubric') saat aplikasi berjalan, sehingga formulir peer
+ * Dimuat ke config('capstone.peer_aspects') & config('peer_rubric') oleh App\Support\ScoringConfig, sehingga formulir peer
  * review mahasiswa, rekap dosen, dan perhitungan nilai memakai rubrik yang sama.
  */
 class PeerAspect extends Model
@@ -24,31 +23,10 @@ class PeerAspect extends Model
 
     protected $fillable = ['key', 'name', 'definition', 'level_1', 'level_2', 'level_3', 'level_4', 'level_5', 'sort_order'];
 
-    /** Isi bawaan config (dipakai bila periode konteks belum punya rubrik peer review). */
-    private static ?array $defaults = null;
-
-    /** Muat rubrik periode konteks dari database ke config; bawaan config dipakai bila tabel belum tersedia / kosong. */
-    public static function syncConfig(): void
+    /** @return array<int, ?string> deskripsi rubrik tiap level (level => deskripsi) */
+    public function levelDescriptions(): array
     {
-        self::$defaults ??= ['capstone.peer_aspects' => config('capstone.peer_aspects'), 'peer_rubric' => config('peer_rubric')];
-        try {
-            $rows = static::query()->orderBy('sort_order')->orderBy('id')->get();
-        } catch (Throwable) {
-            $rows = collect();
-        }
-        if ($rows->isEmpty()) {
-            config(self::$defaults);
-
-            return;
-        }
-
-        config([
-            'capstone.peer_aspects' => $rows->mapWithKeys(fn (self $a) => [$a->key => $a->name])->all(),
-            'peer_rubric' => $rows->mapWithKeys(fn (self $a) => [$a->key => [
-                'definition' => $a->definition,
-                'levels' => collect(self::LEVELS)->mapWithKeys(fn ($l) => [$l => $a->{"level_{$l}"}])->all(),
-            ]])->all(),
-        ]);
+        return collect(self::LEVELS)->mapWithKeys(fn (int $level) => [$level => $this->{"level_{$level}"}])->all();
     }
 
     /** Kunci unik dari nama aspek (mis. "Kemampuan presentasi" → "kemampuan_presentasi"), maks. 30 karakter. */

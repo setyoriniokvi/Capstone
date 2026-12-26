@@ -244,7 +244,7 @@ class MasterDataLogger
             }
             $before = $event === 'created' ? null : $this->format($model, $key, $model->getRawOriginal($key));
             $after = $event === 'deleted' ? null : $this->format($model, $key, $model->getAttributes()[$key] ?? null);
-            if ($before === $after || ($event !== 'updated' && $before === null && $after === null)) {
+            if ($before === $after) {
                 continue;
             }
             $rows[] = ['field' => $key, 'label' => self::LABELS[$key] ?? Str::headline($key), 'before' => $before, 'after' => $after];

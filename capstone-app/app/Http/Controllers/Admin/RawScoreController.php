@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Indicator;
-use App\Models\PeerReview;
 use App\Models\Period;
 use App\Models\Team;
+use App\Services\RawScoreSheet;
 use App\Services\ScoreCalculator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -26,13 +26,13 @@ class RawScoreController extends Controller
 {
     public const VIEWS = ['clo' => 'Per Assessment/CLO', 'indikator' => 'Per Indikator'];
 
-    public function index(Request $request, ScoreCalculator $calculator): View
+    public function index(Request $request, ScoreCalculator $calculator, RawScoreSheet $sheet): View
     {
         $period = Period::workspace();
         $teams = $period
-            ? Team::query()->where('period_id', $period->id)->where('status', 'diterima')->with(ScoreCalculator::EAGER)->orderBy('name')->get()
+            ? Team::query()->acceptedIn($period)->with(ScoreCalculator::EAGER)->orderBy('name')->get()
             : collect();
-        $columns = $calculator->rawColumns();
+        $columns = $sheet->columns();
         // Tautan lama (?tampilan=assessment / ?bentuk=) diarahkan ke Per Assessment/CLO
         $view = $request->query('tampilan') === 'indikator' ? 'indikator' : 'clo';
 
@@ -42,7 +42,7 @@ class RawScoreController extends Controller
             'peerSlots' => max(1, (int) $teams->max(fn (Team $t) => $t->activeUsers->count() - 1))];
 
         if ($view === 'clo') {
-            $data['rows'] = $teams->flatMap(fn (Team $team) => $calculator->rawForTeam($team)
+            $data['rows'] = $teams->flatMap(fn (Team $team) => $sheet->byClo($team)
                 ->map(fn (array $row) => $row + ['team' => $team, 'peers' => $peers[$row['student']->id] ?? []]));
 
             return view('admin.raw-scores', $data);
@@ -51,7 +51,7 @@ class RawScoreController extends Controller
         // Per indikator: indikator yang berbobot di salah satu assessment, gabungan seluruh assessment
         $indicators = $calculator->indicators()->filter(fn (Indicator $i) => $columns->keys()->contains(fn ($c) => $i->weightFor($c) > 0))->values();
         $data['weights'] = $indicators->mapWithKeys(fn (Indicator $i) => [$i->id => $columns->keys()->sum(fn ($c) => $i->weightFor($c))]);
-        $data['rows'] = $teams->flatMap(fn (Team $team) => $this->combined($team, $columns->keys(), $calculator)
+        $data['rows'] = $teams->flatMap(fn (Team $team) => $this->combined($team, $columns->keys(), $sheet)
             ->map(fn (array $row) => $row + ['peers' => $peers[$row['student']->id] ?? []]));
         // Kelompok CLO (judul) → indikator, urut kode CLO lalu kode indikator
         $data['groups'] = $indicators->sortBy([fn ($a, $b) => strnatcmp((string) $a->clo?->code, (string) $b->clo?->code), fn ($a, $b) => strnatcmp($a->code, $b->code)])
@@ -70,7 +70,7 @@ class RawScoreController extends Controller
     {
         $names = $teams->flatMap(fn (Team $t) => $t->activeUsers)->pluck('name', 'id');
 
-        return PeerReview::query()->whereIn('team_id', $teams->pluck('id'))->get()
+        return $teams->flatMap(fn (Team $t) => $t->peerReviews)
             ->groupBy('reviewee_id')
             ->map(fn (Collection $received) => $received->groupBy('reviewer_id')
                 ->map(fn (Collection $rows, $reviewer) => ['name' => (string) ($names[$reviewer] ?? 'Teman'), 'score' => (float) $rows->avg('score')])
@@ -82,9 +82,9 @@ class RawScoreController extends Controller
      * Gabungan seluruh assessment untuk tampilan per indikator: per mahasiswa, tiap indikator diambil dari assessment
      * yang sudah final (peer review: lengkap). Dokumen / rata-rata peer & Lisan = rata-rata, Nilai = jumlah.
      */
-    private function combined(Team $team, Collection $components, ScoreCalculator $calculator): Collection
+    private function combined(Team $team, Collection $components, RawScoreSheet $sheet): Collection
     {
-        $raws = $components->mapWithKeys(fn ($c) => [$c => $calculator->rawIndicatorsForTeam($team, $c)->keyBy(fn (array $r) => $r['student']->id)]);
+        $raws = $components->mapWithKeys(fn ($c) => [$c => $sheet->byIndicator($team, $c)->keyBy(fn (array $r) => $r['student']->id)]);
         $students = $raws->first()?->pluck('student') ?? collect();
 
         return $students->map(function ($student) use ($raws, $team) {

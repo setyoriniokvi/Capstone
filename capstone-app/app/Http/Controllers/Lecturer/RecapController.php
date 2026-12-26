@@ -41,7 +41,7 @@ class RecapController extends Controller
             return collect();
         }
 
-        return Team::query()->where('period_id', $period->id)->where('status', 'diterima')
+        return Team::query()->acceptedIn($period)
             ->whereHas('members', fn ($q) => $q->where('invite_status', 'diterima')->whereHas('user', fn ($u) => $u->where('class_name', $class)))
             ->with(ScoreCalculator::EAGER)->orderBy('name')->get()
             ->map(function (Team $team) use ($calculator, $class) {

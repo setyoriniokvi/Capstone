@@ -41,12 +41,12 @@ class PageSmokeTest extends TestCase
             route('admin.students.index'),
             route('admin.teams.index'), route('admin.teams.index', ['tim' => $team->id]), route('admin.topics.index'), route('admin.topics.index', ['tab' => 'dosen']),
             route('admin.quotas.index'), route('admin.plotting.index'),
-            route('admin.monitoring.progress'), route('admin.monitoring.assessments'),
+            route('admin.monitoring.progress'), route('admin.monitoring.assessments'), route('admin.monitoring.assessments', ['tab' => 'mahasiswa']), route('admin.logs.index', ['tab' => 'reminder']),
             route('admin.clos.index'), route('admin.indicators.index'), route('admin.rubrics.index'),
             route('admin.oral.index'), route('admin.files.index'), route('admin.recap.index'), route('admin.reminders.index'),
             route('admin.config.index'), route('admin.logs.index', ['tab' => 'drive']), route('files.index'),
             // Kelola Periode terakhir: membukanya menutup Dashboard Periode
-            route('admin.periods.create'), route('admin.periods.edit', $period), route('admin.periods.index'),
+            route('admin.periods.create'), route('admin.periods.show', $period), route('admin.periods.edit', $period), route('admin.periods.index'),
         ] as $url) {
             $this->actingAs($admin)->get($url)->assertOk();
         }
@@ -82,7 +82,7 @@ class PageSmokeTest extends TestCase
 
         foreach ([
             route('dosen.dashboard'), route('dosen.topics.index'), route('dosen.topics.index', ['tambah' => 1]), route('dosen.applications.index'),
-            route('dosen.teams.index'), route('dosen.teams.supervised'), route('dosen.teams.examined'), route('dosen.teams.supervised', ['tim' => $team->id]), route('dosen.logbooks.index'), route('dosen.assessments.index'),
+            route('dosen.teams.index'), route('dosen.teams.supervised'), route('dosen.teams.examined'), route('dosen.report'), route('dosen.teams.supervised', ['tim' => $team->id]), route('dosen.logbooks.index'), route('dosen.assessments.index'),
             route('dosen.assessments.edit', [$team, 'proposal']), route('dosen.adjustments.index'),
         ] as $url) {
             $this->actingAs($lecturer)->get($url)->assertOk();

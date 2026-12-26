@@ -7,6 +7,7 @@ use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 /** Audit keamanan produksi: pencabutan akses perangkat lain saat password berubah, dan batas percobaan login per akun. */
@@ -117,7 +118,7 @@ class SecurityHardeningTest extends TestCase
     public function test_server_errors_do_not_leak_details_when_debug_is_off(): void
     {
         config(['app.debug' => false]);
-        \Illuminate\Support\Facades\Route::middleware('web')->get('/_uji-galat', fn () => throw new \RuntimeException('rahasia-db-password-xyz'));
+        Route::middleware('web')->get('/_uji-galat', fn () => throw new \RuntimeException('rahasia-db-password-xyz'));
 
         $response = $this->get('/_uji-galat');
 

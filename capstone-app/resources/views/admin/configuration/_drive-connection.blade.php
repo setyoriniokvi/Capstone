@@ -1,15 +1,15 @@
-{{-- Kartu Koneksi Google Drive di menu Konfigurasi (per periode). Data: $driveEnabled, $driveAuth, $oauth, $config. --}}
+{{-- Kartu Koneksi Google Drive di menu Konfigurasi (satu untuk seluruh periode). Data: $driveEnabled, $driveAuth, $oauth, $config. --}}
 @unless ($driveEnabled)
     <p class="rounded-lg border border-warn-line bg-warn-tint px-4 py-3 text-sm text-warn-ink">
         <span class="font-medium">Integrasi Google Drive nonaktif.</span> Dokumen tersimpan di server aplikasi. Atur <span class="code">GOOGLE_DRIVE_ENABLED=true</span> di .env, lalu lengkapi Koneksi Google Drive di bawah untuk mengaktifkan sinkronisasi.
     </p>
 @endunless
 
-{{-- Koneksi Google Drive (per periode). Bagian atas = status mode tersimpan:
+{{-- Koneksi Google Drive. Bagian atas = status mode tersimpan:
      OAuth → akun Google yang dihubungkan admin (Hubungkan / Hubungkan ulang / Putuskan);
      service account → email service account dari file JSON yang diunggah.
      Form di bawahnya: pilih Mode; OAuth → Client ID, Client Secret (field berisi nilai saat ini, disensor titik, tombol
-     mata untuk melihat; kosong = periode ini tanpa nilai) + Redirect URI hanya dibaca; service account → unggah file JSON
+     mata untuk melihat; kosong = tanpa nilai) + Redirect URI hanya dibaca; service account → unggah file JSON
      (terenkripsi; tanpa file baru = file lama tetap dipakai). Tidak ada cadangan .env. --}}
 @php
     $savedSecret = $config?->drive_client_secret;
@@ -69,16 +69,16 @@
         @csrf @method('PUT')
         <x-field label="Mode" name="drive_auth" class="sm:col-span-2">
             <select id="drive_auth" name="drive_auth" class="input sm:max-w-xs" x-ref="mode" @change="sync">
-                @foreach (\App\Models\PeriodIntegration::DRIVE_AUTHS as $value => $label)
+                @foreach (\App\Models\IntegrationSetting::DRIVE_AUTHS as $value => $label)
                     <option value="{{ $value }}" @selected(old('drive_auth', $driveAuth) === $value)>{{ $label }}</option>
                 @endforeach
             </select>
         </x-field>
         <div class="grid gap-4 sm:col-span-2 sm:grid-cols-2" x-show="isOauth" @if (old('drive_auth', $driveAuth) !== 'oauth') x-cloak @endif>
-            <x-field label="Client ID" name="drive_client_id" :hint="filled($config?->drive_client_id) ? 'Client ID OAuth dari Google Cloud Console.' : 'Belum diisi untuk periode ini.'">
+            <x-field label="Client ID" name="drive_client_id" :hint="filled($config?->drive_client_id) ? 'Client ID OAuth dari Google Cloud Console.' : 'Belum diisi.'">
                 <input id="drive_client_id" name="drive_client_id" class="input" maxlength="255" autocomplete="off" value="{{ old('drive_client_id', $config?->drive_client_id) }}" placeholder="xxxx.apps.googleusercontent.com">
             </x-field>
-            <x-field label="Client Secret" name="drive_client_secret" :hint="filled($savedSecret) ? null : 'Belum diisi untuk periode ini.'">
+            <x-field label="Client Secret" name="drive_client_secret" :hint="filled($savedSecret) ? null : 'Belum diisi.'">
                 <x-password-input id="drive_client_secret" name="drive_client_secret" autocomplete="off" maxlength="255" :value="old('drive_client_secret', $savedSecret)" placeholder="Client secret OAuth" />
             </x-field>
             <div class="sm:col-span-2">
@@ -89,7 +89,7 @@
         </div>
         <div class="sm:col-span-2" x-show="isServiceAccount" @if (old('drive_auth', $driveAuth) !== 'service_account') x-cloak @endif>
             <x-field label="File JSON service account" name="drive_service_account"
-                     :hint="($serviceEmail ? 'Terpasang: '.$serviceEmail.'. Pilih file baru hanya bila ingin mengganti. ' : 'Belum diunggah untuk periode ini. ').'Unduh dari Google Cloud Console → IAM & Admin → Service Accounts → Keys. Service account hanya bisa menyimpan ke Shared Drive.'">
+                     :hint="($serviceEmail ? 'Terpasang: '.$serviceEmail.'. Pilih file baru hanya bila ingin mengganti. ' : 'Belum diunggah. ').'Unduh dari Google Cloud Console → IAM & Admin → Service Accounts → Keys. Service account hanya bisa menyimpan ke Shared Drive.'">
                 <input id="drive_service_account" name="drive_service_account" type="file" accept=".json,application/json" class="input">
             </x-field>
         </div>

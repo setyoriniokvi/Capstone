@@ -7,6 +7,7 @@ use App\Models\Period;
 use App\Models\Team;
 use App\Models\TopicApplication;
 use App\Models\User;
+use App\Services\RawScoreSheet;
 use App\Services\ScoreCalculator;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -105,11 +106,11 @@ class ProcessLogsAndRawScoresTest extends TestCase
 
         $calculator = app(ScoreCalculator::class);
         // Kolom Lisan hanya untuk CLO yang indikatornya memakai Faktor Lisan: Pameran (skema Dokumen) tanpa Lisan
-        $columns = $calculator->rawColumns();
+        $columns = app(RawScoreSheet::class)->columns();
         $this->assertSame([false], array_values(array_unique($columns['pameran']['oral'])));
         $this->assertTrue($columns['proposal']['oral']['CLO1']);
         $team = Team::query()->where('name', 'Tim Arunika')->first();
-        $row = $calculator->rawForTeam($team)->first();
+        $row = app(RawScoreSheet::class)->byClo($team)->first();
         $proposal = $row['components']['proposal'];
         $this->assertTrue($proposal['ready']);
         // Total CLO = CLO × Lisan, dan Total Assessment sama dengan poin proposal di ringkasan penilaian
@@ -119,6 +120,6 @@ class ProcessLogsAndRawScoresTest extends TestCase
         $summary = $calculator->componentSummary($team)->firstWhere('component', 'proposal');
         $this->assertEqualsWithDelta($summary['points'], $proposal['total'], 0.01);
         $this->assertFalse($row['components']['laporan_progress']['ready']);
-        $this->assertSame(['CLO1', 'CLO2'], $calculator->rawColumns()['proposal']['clos']);
+        $this->assertSame(['CLO1', 'CLO2'], app(RawScoreSheet::class)->columns()['proposal']['clos']);
     }
 }

@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ReminderDispatch;
-use App\Services\ReminderService;
+use App\Services\Reminders\ReminderQueue;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,14 +15,14 @@ use Illuminate\Http\Request;
  */
 class AutomationController extends Controller
 {
-    public function claim(Request $request, ReminderService $reminders): JsonResponse
+    public function claim(Request $request, ReminderQueue $queue): JsonResponse
     {
-        $items = $reminders->claim(min(100, max(1, $request->integer('limit', 50))));
+        $items = $queue->claim(min(100, max(1, $request->integer('limit', 50))));
 
         return response()->json(['count' => $items->count(), 'data' => $items->values()]);
     }
 
-    public function report(Request $request, ReminderDispatch $dispatch, ReminderService $reminders): JsonResponse
+    public function report(Request $request, ReminderDispatch $dispatch, ReminderQueue $queue): JsonResponse
     {
         $data = $request->validate([
             'status' => ['required', 'in:terkirim,gagal'],
@@ -33,7 +33,7 @@ class AutomationController extends Controller
             return response()->json(['message' => 'Pengiriman ini tidak sedang diproses.', 'status' => $dispatch->status], 409);
         }
 
-        $reminders->report($dispatch, $data['status'] === 'terkirim', $data['error'] ?? null);
+        $queue->report($dispatch, $data['status'] === 'terkirim', $data['error'] ?? null);
 
         return response()->json(['id' => $dispatch->id, 'status' => $dispatch->fresh()->status]);
     }

@@ -113,7 +113,6 @@ return [
     // NFR — tipe file unggahan (document_mimes = bawaan milestone yang belum diatur admin)
     'upload' => [
         'document_mimes' => ['pdf', 'docx', 'pptx', 'jpg'],
-        'document_max_kb' => 10240,
         'attachment_mimes' => ['pdf', 'jpg', 'jpeg', 'png'],
         'attachment_max_kb' => 10240,
     ],
@@ -156,8 +155,8 @@ return [
 
     'drive' => [
         'enabled' => (bool) env('GOOGLE_DRIVE_ENABLED', false),
-        // Hanya disalin sekali ke periode yang sudah ada (migrasi add_drive_auth_to_period_integrations); sesudahnya mode
-        // OAuth / service account + file JSON diatur per periode di kartu Koneksi Google Drive (Sinkronisasi Dokumen).
+        // Hanya disalin sekali oleh migrasi lama (add_drive_auth_to_period_integrations); sesudahnya mode OAuth / service
+        // account + file JSON diatur admin fakultas di Kelola Periode → Konfigurasi (kartu Koneksi Google Drive).
         'auth' => env('GOOGLE_DRIVE_AUTH', 'service_account'),
         'credentials_path' => env('GOOGLE_DRIVE_CREDENTIALS'),
         'oauth' => [
@@ -169,9 +168,6 @@ return [
         'share_with_owner' => (bool) env('GOOGLE_DRIVE_SHARE_WITH_OWNER', true),
         'max_attempts' => (int) env('GOOGLE_DRIVE_MAX_ATTEMPTS', 3),
     ],
-
-    // DATA DEMO — tampilkan daftar akun dummy di halaman login. Matikan (DEV_LOGIN=false) saat implementasi riil.
-    'dev_login' => (bool) env('DEV_LOGIN', false),
 
     // Animasi bulatan hijau melayang di halaman login (nonaktif bawaan).
     'login_orbs' => (bool) env('LOGIN_ORBS', false),

@@ -25,13 +25,16 @@ class Navigation
         return ['label' => $label, 'route' => $route, 'icon' => $icon, 'match' => $match ?? $route];
     }
 
-    /** Admin: tanpa periode terbuka hanya "Kelola Periode"; di dalam Dashboard Periode tampil menu lengkap. */
+    /**
+     * Admin: tanpa periode terbuka hanya "Kelola Periode" (Konfigurasi WhatsApp / Email / Google Drive dibuka dari tombol
+     * di halaman itu); di dalam Dashboard Periode tampil menu lengkap.
+     */
     private static function admin(): array
     {
         if (! Period::workspace()) {
             return [
                 ['label' => null, 'items' => [
-                    self::item('Kelola Periode', 'admin.periods.index', 'calendar-days', 'admin.periods.*'),
+                    self::item('Kelola Periode', 'admin.periods.index', 'calendar-days', ['admin.periods.*', 'admin.config.*']),
                 ]],
             ];
         }
@@ -53,7 +56,7 @@ class Navigation
             ]],
             ['label' => 'Pemantauan', 'items' => [
                 self::item('Tim Mahasiswa', 'admin.monitoring.progress', 'chart-bar'),
-                self::item('Penilaian & Reminder', 'admin.monitoring.assessments', 'bell-alert'),
+                self::item('Report & Reminder', 'admin.monitoring.assessments', 'bell-alert'),
                 self::item('Reminder Otomatis', 'admin.reminders.index', 'paper-airplane', 'admin.reminders.*'),
                 // Alur pengolahan nilai: raw data (per indikator / CLO) → rekap per bentuk penilaian × CLO iGadis (+ ekspor iGadis)
                 self::item('Raw Data Penilaian', 'admin.raw-scores.index', 'clipboard-document-list', 'admin.raw-scores.*'),
@@ -71,10 +74,6 @@ class Navigation
             ['label' => 'Data', 'items' => [
                 self::item('Log', 'admin.logs.index', 'clock', 'admin.logs.*'),
                 self::item('Master Data', 'admin.master-data.index', 'circle-stack', 'admin.master-data.*'),
-            ]],
-            // Paling bawah: kredensial layanan luar per periode (WhatsApp, Google Drive) & folder Drive Database
-            ['label' => 'Pengaturan', 'items' => [
-                self::item('Konfigurasi', 'admin.config.index', 'cog-6-tooth', 'admin.config.*'),
             ]],
         ];
     }
@@ -102,7 +101,7 @@ class Navigation
 
     /**
      * Dosen: menu mengikuti perannya di periode yang dibuka. Pembimbing saja → tanpa Tim Uji; penguji saja → tanpa
-     * Tim Bimbingan & Approval Bimbingan; belum pembimbing/penguji → tanpa menu tim dan approval bimbingan. Penilaian
+     * Tim Bimbingan & Approval Bimbingan; belum pembimbing/penguji → tanpa menu tim, approval bimbingan, dan Report. Penilaian
      * tampil untuk semua dosen (tombol Ekspor iGadis per kelas ada di sana).
      */
     private static function lecturer(User $user): array
@@ -121,9 +120,10 @@ class Navigation
                 $supervises ? self::item('Approval Bimbingan', 'dosen.logbooks.index', 'clipboard-document-check', 'dosen.logbooks.*') : null,
                 self::item('Penilaian', 'dosen.assessments.index', 'pencil-square', ['dosen.assessments.*', 'dosen.adjustments.*', 'dosen.recap.*']),
             ]))],
-            ['label' => 'Informasi', 'items' => [
+            ['label' => 'Informasi', 'items' => array_values(array_filter([
+                $supervises || $examines ? self::item('Report', 'dosen.report', 'chart-bar') : null,
                 self::item('File Pendukung', 'files.index', 'folder', 'files.*'),
-            ]],
+            ]))],
         ];
     }
 }

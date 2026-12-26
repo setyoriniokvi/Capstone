@@ -2,13 +2,13 @@
 
 namespace App\Services\Reminders;
 
-use App\Models\PeriodIntegration;
+use App\Models\IntegrationSetting;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
  * F51 — kirim WhatsApp lewat Fonnte (https://fonnte.com). Token perangkat diambil dari menu Device di dashboard
- * Fonnte dan diisi di menu Konfigurasi (per periode, tanpa cadangan .env); pesan terkirim dari nomor
+ * Fonnte dan diisi admin fakultas di Kelola Periode → Konfigurasi (tanpa cadangan .env); pesan terkirim dari nomor
  * WhatsApp yang terhubung ke perangkat itu.
  */
 class FonnteClient
@@ -17,7 +17,7 @@ class FonnteClient
 
     public function configured(): bool
     {
-        return filled(PeriodIntegration::fonnteToken());
+        return filled(IntegrationSetting::fonnteToken());
     }
 
     /** Kirim satu pesan; gagal (token salah, perangkat terputus, nomor tidak valid, kuota habis) → RuntimeException berisi alasan dari Fonnte. */
@@ -28,7 +28,7 @@ class FonnteClient
         }
 
         $response = Http::asForm()->timeout(30)
-            ->withHeaders(['Authorization' => (string) PeriodIntegration::fonnteToken()])
+            ->withHeaders(['Authorization' => (string) IntegrationSetting::fonnteToken()])
             ->post(self::SEND_URL, [
                 'target' => $target,
                 'message' => $message,

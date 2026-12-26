@@ -9,7 +9,7 @@ use App\Models\Team;
 use App\Models\TopicApplication;
 use App\Models\User;
 use App\Services\LoadBalanceService;
-use App\Services\ReminderService;
+use App\Services\Reminders\PendingWork;
 use App\Support\Todo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -18,14 +18,14 @@ use Illuminate\View\View;
 /** F44 — dashboard dosen: sambutan, ringkasan, To Do, timeline, dan pengingat penilaian (tim yang belum dinilai per bentuk penilaian). */
 class DashboardController extends Controller
 {
-    public function index(Request $request, ReminderService $reminders, LoadBalanceService $loads): View
+    public function index(Request $request, PendingWork $work, LoadBalanceService $loads): View
     {
         $user = $request->user();
-        $period = Period::active()?->load('milestones');
+        $period = Period::active()?->load('milestones', 'assessmentWindows');
 
         $teams = $period ? Team::handledBy($user, $period) : collect();
 
-        $pendingAssessments = $period ? $reminders->incompleteAssessments($period, $user->id)->where('done', false) : collect();
+        $pendingAssessments = $period ? $work->incompleteAssessments($period, $user->id)->where('done', false) : collect();
 
         // Pengingat penilaian: dikelompokkan per bentuk penilaian (urutan bentuk penilaian), tim urut nama.
         $order = array_flip(array_keys(config('capstone.components')));
@@ -35,7 +35,7 @@ class DashboardController extends Controller
         return view('dosen.dashboard', [
             'period' => $period,
             'reminderGroups' => $reminderGroups,
-            'windows' => $period ? $period->assessmentWindows()->get()->keyBy('component') : collect(),
+            'windows' => $period?->assessmentWindows->keyBy('component') ?? collect(),
             'supervisedCount' => $teams->filter(fn ($t) => $t->lecturers->contains('role', 'pembimbing'))->count(),
             'examinedCount' => $teams->filter(fn ($t) => $t->lecturers->contains('role', 'penguji'))->count(),
             'counts' => [
@@ -62,7 +62,7 @@ class DashboardController extends Controller
     private function todo(User $user, Period $period, Collection $pendingAssessments): Collection
     {
         $todo = collect();
-        $windows = $period->assessmentWindows()->get()->keyBy('component');
+        $windows = $period->assessmentWindows->keyBy('component');
 
         foreach ($pendingAssessments as $row) {
             $window = $windows->get($row['component']);

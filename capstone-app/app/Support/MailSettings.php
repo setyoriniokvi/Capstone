@@ -2,26 +2,24 @@
 
 namespace App\Support;
 
-use App\Models\Period;
-use App\Models\PeriodIntegration;
-use App\Models\User;
+use App\Models\IntegrationSetting;
 
 /**
- * SMTP per periode (menu Konfigurasi → Email). Dipanggil tepat sebelum mengirim email: bila periode mengisi host SMTP,
- * mailer "smtp" & alamat pengirim memakai nilai periode itu; bila tidak, kembali ke MAIL_* dari .env. Mailer dibuat
+ * SMTP aplikasi (Kelola Periode → Konfigurasi → Email). Dipanggil tepat sebelum mengirim email: bila host SMTP diisi,
+ * mailer "smtp" & alamat pengirim memakai nilai tersebut; bila tidak, kembali ke MAIL_* dari .env. Mailer dibuat
  * ulang (purge) agar perubahan langsung berlaku dalam proses yang sama (request, job antrean, scheduler).
  */
 final class MailSettings
 {
-    public static function apply(Period|int|null $period = null): void
+    public static function apply(): void
     {
-        // Nilai bawaan dari .env, dicatat sekali per instance aplikasi (sebelum ditimpa periode mana pun)
+        // Nilai bawaan dari .env, dicatat sekali per instance aplikasi (sebelum ditimpa konfigurasi)
         if (! app()->bound('mail.env-defaults')) {
             app()->instance('mail.env-defaults', ['default' => config('mail.default'), 'smtp' => (array) config('mail.mailers.smtp'), 'from' => (array) config('mail.from')]);
         }
         $env = app('mail.env-defaults');
-        $id = $period instanceof Period ? $period->id : ($period ?? PeriodContext::id());
-        $config = $id ? PeriodIntegration::query()->where('period_id', $id)->first() : null;
+        // Dibaca langsung (bukan nilai yang diingat selama request) agar job antrean yang lama berjalan ikut nilai terbaru
+        $config = IntegrationSetting::query()->oldest('id')->first();
 
         if ($config?->hasMail()) {
             config([
@@ -46,13 +44,5 @@ final class MailSettings
         $manager = app('mail.manager');
         $manager->purge('smtp');
         $manager->purge(config('mail.default'));
-    }
-
-    /** Untuk email ke pengguna di luar konteks periode (kode OTP login): periode aktif terbaru akun tersebut. */
-    public static function applyForUser(User $user): void
-    {
-        $period = $user->periods()->where('periods.is_active', true)->latest('periods.starts_on')->orderByDesc('periods.id')->first()
-            ?? Period::active();
-        self::apply($period);
     }
 }

@@ -1,6 +1,6 @@
 {{-- Satu baris Folder Google Drive Database (Alpine "driveFolders"): tautan folder untuk satu milestone dokumen.
      Butuh $key (id milestone, atau kunci draf "d1"… pada periode baru), $label (nama milestone), $value, $hidden.
-     $formId: form tujuan (bawaan period-form; menu Konfigurasi memakai config-folder-form). --}}
+     $formId: form tujuan (bawaan period-form). --}}
 @php $formId ??= 'period-form'; @endphp
 <div data-folder-row data-key="{{ $key }}" data-label="{{ $label }}" @if ($hidden) hidden @endif>
     <label class="field-label" for="drive_folders.{{ $key }}" data-folder-label>{{ $label }}</label>

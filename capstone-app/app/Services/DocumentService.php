@@ -24,9 +24,6 @@ use Throwable;
  */
 class DocumentService
 {
-    /** @deprecated pakai DocumentVersion::DISK */
-    public const DISK = DocumentVersion::DISK;
-
     public function __construct(private readonly DriveGateway $drive) {}
 
     public function driveEnabled(): bool
@@ -45,59 +42,18 @@ class DocumentService
         }
 
         // $ignoreSchedule: admin mengunggah atas nama tim dari menu Master Data (tidak dibatasi jadwal milestone)
-        if (! $ignoreSchedule && ! $milestone->hasStarted()) {
-            throw ValidationException::withMessages(['file' => 'Pengumpulan milestone ini belum dibuka.']);
-        }
-        // Setelah deadline pengumpulan ditutup (Overdue): unggah maupun unggah ulang ditolak.
-        if (! $ignoreSchedule && $milestone->isPast()) {
-            throw ValidationException::withMessages(['file' => 'Deadline '.$milestone->name.' sudah lewat (Overdue); dokumen tidak dapat diunggah lagi.']);
+        if (! $ignoreSchedule) {
+            $this->ensureOpen($milestone);
         }
 
         $version = DB::transaction(function () use ($team, $milestone, $owner, $file, $idempotencyKey) {
-            // Satu dokumen per tim per milestone: unggahan anggota mana pun menjadi revisi dokumen tim.
-            // owner_id = pengunggah pertama (pemilik folder Drive); pengunggah tiap versi ada di uploaded_by.
-            $document = Document::query()->lockForUpdate()
-                ->where('team_id', $team->id)->where('milestone_id', $milestone->id)
-                ->orderByRaw("state = 'aktif' desc")->latest('updated_at')->first()
-                ?? Document::create([
-                    'team_id' => $team->id, 'milestone_id' => $milestone->id, 'owner_id' => $owner->id,
-                    'owner_email' => $owner->email, 'document_type' => $milestone->document_type,
-                ]);
-
-            // Dokumen yang sebelumnya dipindah ke Trash diunggah sebagai file baru di Drive.
-            if ($document->state !== 'aktif' && $document->drive_file_id) {
-                $document->forceFill(['drive_file_id' => null, 'current_version_id' => null])->save();
-            }
-
-            $revision = (int) $document->versions()->max('revision_no') + 1;
-            $extension = strtolower($file->getClientOriginalExtension());
-            // Nama file otomatis "Namadokumen_Namatim.ext" (nama milestone & nama tim), dipakai saat diunduh & di Drive.
-            // Tiap revisi disimpan di foldernya sendiri agar revisi lama tidak tertimpa walau namanya sama.
-            $storedName = self::fileName($milestone->name, $team->name, $extension);
-            $directory = "documents/{$team->period_id}/tim-{$team->id}/{$document->id}/r{$revision}";
-            $path = $file->storeAs($directory, $storedName, DocumentVersion::DISK);
-
-            $version = $document->versions()->create([
-                'revision_no' => $revision,
-                'original_name' => $file->getClientOriginalName(),
-                'stored_name' => $storedName,
-                'mime' => $file->getMimeType() ?: 'application/octet-stream',
-                'size' => $file->getSize(),
-                'local_path' => $path,
-                'checksum' => hash_file('sha256', $file->getRealPath()),
-                'idempotency_key' => $idempotencyKey,
-                'sync_action' => $document->drive_file_id ? 'update' : 'create',
-                'uploaded_by' => $owner->id,
-            ]);
-
-            $document->update([
-                'state' => 'aktif',
-                'review_status' => 'dikumpulkan',
-            ]);
+            $document = $this->documentFor($team, $milestone, $owner);
+            $version = $this->storeVersion($document, $team, $milestone, $owner, $file, $idempotencyKey);
+            $document->update(['state' => 'aktif', 'review_status' => 'dikumpulkan']);
 
             // Tanpa Drive, salinan lokal adalah satu-satunya penyimpanan.
             if (! $this->driveEnabled()) {
-                $document->update(['current_version_id' => $version->id, 'current_revision' => $revision]);
+                $document->update(['current_version_id' => $version->id, 'current_revision' => $version->revision_no]);
             }
 
             return $version;
@@ -112,13 +68,70 @@ class DocumentService
         return $version;
     }
 
+    /** Pengumpulan hanya di antara waktu dibuka dan deadline (setelah itu Overdue, termasuk unggah ulang). */
+    private function ensureOpen(Milestone $milestone): void
+    {
+        if (! $milestone->hasStarted()) {
+            throw ValidationException::withMessages(['file' => 'Pengumpulan milestone ini belum dibuka.']);
+        }
+        if ($milestone->isPast()) {
+            throw ValidationException::withMessages(['file' => 'Deadline '.$milestone->name.' sudah lewat (Overdue); dokumen tidak dapat diunggah lagi.']);
+        }
+    }
+
+    /**
+     * Satu dokumen per tim per milestone: unggahan anggota mana pun menjadi revisi dokumen tim. owner_id = pengunggah
+     * pertama (pemilik folder Drive); pengunggah tiap versi ada di uploaded_by.
+     */
+    private function documentFor(Team $team, Milestone $milestone, User $owner): Document
+    {
+        $document = Document::query()->lockForUpdate()
+            ->where('team_id', $team->id)->where('milestone_id', $milestone->id)
+            ->orderByRaw("state = 'aktif' desc")->latest('updated_at')->first()
+            ?? Document::create([
+                'team_id' => $team->id, 'milestone_id' => $milestone->id, 'owner_id' => $owner->id,
+                'owner_email' => $owner->email, 'document_type' => $milestone->document_type,
+            ]);
+
+        // Dokumen yang sebelumnya dipindah ke Trash diunggah sebagai file baru di Drive.
+        if ($document->state !== 'aktif' && $document->drive_file_id) {
+            $document->forceFill(['drive_file_id' => null, 'current_version_id' => null])->save();
+        }
+
+        return $document;
+    }
+
+    /**
+     * Simpan file sebagai revisi baru. Nama file otomatis "Namadokumen_Namatim.ext" (dipakai saat diunduh & di Drive);
+     * tiap revisi punya folder sendiri agar revisi lama tidak tertimpa walau namanya sama.
+     */
+    private function storeVersion(Document $document, Team $team, Milestone $milestone, User $uploader, UploadedFile $file, string $idempotencyKey): DocumentVersion
+    {
+        $revision = (int) $document->versions()->max('revision_no') + 1;
+        $storedName = self::fileName($milestone->name, $team->name, strtolower($file->getClientOriginalExtension()));
+        $directory = "documents/{$team->period_id}/tim-{$team->id}/{$document->id}/r{$revision}";
+
+        return $document->versions()->create([
+            'revision_no' => $revision,
+            'original_name' => $file->getClientOriginalName(),
+            'stored_name' => $storedName,
+            'mime' => $file->getMimeType() ?: 'application/octet-stream',
+            'size' => $file->getSize(),
+            'local_path' => $file->storeAs($directory, $storedName, DocumentVersion::DISK),
+            'checksum' => hash_file('sha256', $file->getRealPath()),
+            'idempotency_key' => $idempotencyKey,
+            'sync_action' => $document->drive_file_id ? 'update' : 'create',
+            'uploaded_by' => $uploader->id,
+        ]);
+    }
+
     /** F40 — percobaan ulang manual untuk versi yang gagal. */
     public function retry(DocumentVersion $version): void
     {
         if (! $this->driveEnabled()) {
             throw ValidationException::withMessages(['sync' => 'Integrasi Google Drive belum diaktifkan.']);
         }
-        if (! in_array($version->sync_status, ['gagal', 'menunggu'], true)) {
+        if (! $version->canRetrySync()) {
             throw ValidationException::withMessages(['sync' => 'Versi ini tidak perlu disinkronkan ulang.']);
         }
 

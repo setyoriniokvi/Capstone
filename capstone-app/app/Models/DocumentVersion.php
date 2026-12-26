@@ -20,6 +20,12 @@ class DocumentVersion extends Model
         return ['synced_at' => 'datetime'];
     }
 
+    /** Hanya versi yang gagal / masih menunggu yang boleh dikirim ulang ke Google Drive. */
+    public function canRetrySync(): bool
+    {
+        return in_array($this->sync_status, ['gagal', 'menunggu'], true);
+    }
+
     public function document(): BelongsTo
     {
         return $this->belongsTo(Document::class);

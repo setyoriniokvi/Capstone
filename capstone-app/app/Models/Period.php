@@ -130,11 +130,6 @@ class Period extends Model
         return $this->hasMany(Topic::class);
     }
 
-    public function loadQuotas(): HasMany
-    {
-        return $this->hasMany(LoadQuota::class);
-    }
-
     /** Nomor minggu (1–16) relatif terhadap tanggal mulai periode. */
     public function weekOf(\DateTimeInterface $date): int
     {

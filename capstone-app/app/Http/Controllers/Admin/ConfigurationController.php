@@ -4,38 +4,31 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
-use App\Models\Period;
-use App\Models\PeriodIntegration;
+use App\Models\IntegrationSetting;
 use App\Services\DocumentService;
 use App\Services\Drive\DriveOAuth;
-use App\Services\PeriodSetup;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
- * Menu Konfigurasi (admin prodi & admin fakultas di Dashboard Periode) — per periode:
+ * Menu Konfigurasi (admin fakultas, tombol di samping "Periode baru" pada Kelola Periode) — satu untuk seluruh periode,
+ * karena jarang diubah:
  *  - WhatsApp (Fonnte): token + nomor WhatsApp pengirim. Token terenkripsi, ditampilkan tersamar; kosong = tanpa nilai.
- *  - Koneksi Google Drive: mode & kredensial (disimpan lewat DriveConnectionController).
- *  - Folder Google Drive Database: data yang sama dengan Pengaturan Periode (milestones.drive_folder_id).
  *  - Email (SMTP, mis. Brevo): host, port, enkripsi, username, password (terenkripsi), alamat & nama pengirim.
  *    Host kosong = memakai MAIL_* dari .env. Dipakai untuk kode OTP, aktivasi akun, keputusan registrasi, reminder.
- * Tombol uji WhatsApp & email tetap di Reminder Otomatis.
+ *  - Koneksi Google Drive: mode & kredensial (disimpan lewat DriveConnectionController).
+ * Folder Google Drive Database tetap per periode di Pengaturan Periode. Tombol uji WhatsApp & email ada di Reminder Otomatis.
  */
 class ConfigurationController extends Controller
 {
     public function index(DocumentService $documents, DriveOAuth $oauth): View
     {
-        $period = Period::workspace();
-        abort_unless($period, 404);
-
         return view('admin.configuration', [
-            'period' => $period->load('milestones'),
-            'config' => PeriodIntegration::query()->where('period_id', $period->id)->first(),
+            'config' => IntegrationSetting::current(),
             'driveEnabled' => $documents->driveEnabled(),
-            'driveAuth' => PeriodIntegration::driveAuth(),
+            'driveAuth' => IntegrationSetting::driveAuth(),
             'oauth' => $oauth,
         ]);
     }
@@ -48,7 +41,7 @@ class ConfigurationController extends Controller
         ], ['wa_sender.regex' => 'Nomor WhatsApp hanya boleh berisi angka (boleh diawali +), 8–20 digit.']);
 
         $values = ['wa_sender' => filled($data['wa_sender'] ?? null) ? preg_replace('/[^0-9+]/', '', $data['wa_sender']) : null];
-        // Field berisi token saat ini (disensor); dikosongkan = periode tanpa token
+        // Field berisi token saat ini (disensor); dikosongkan = tanpa token
         $values['fonnte_token'] = filled($data['fonnte_token'] ?? null) ? trim($data['fonnte_token']) : null;
         $this->save($request, $values, 'config_whatsapp');
 
@@ -60,7 +53,7 @@ class ConfigurationController extends Controller
         $data = $request->validate([
             'mail_host' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9.\-]+$/'],
             'mail_port' => ['nullable', 'required_with:mail_host', 'integer', 'between:1,65535'],
-            'mail_scheme' => ['nullable', Rule::in(array_keys(PeriodIntegration::MAIL_SCHEMES))],
+            'mail_scheme' => ['nullable', Rule::in(array_keys(IntegrationSetting::MAIL_SCHEMES))],
             'mail_username' => ['nullable', 'string', 'max:255'],
             'mail_password' => ['nullable', 'string', 'max:255'],
             'mail_from_address' => ['nullable', 'required_with:mail_host', 'email', 'max:255'],
@@ -72,7 +65,7 @@ class ConfigurationController extends Controller
         ]);
 
         $host = filled($data['mail_host'] ?? null) ? trim($data['mail_host']) : null;
-        // Host dikosongkan = periode kembali memakai pengaturan email dari .env
+        // Host dikosongkan = kembali memakai pengaturan email dari .env
         $values = $host === null
             ? array_fill_keys(['mail_host', 'mail_port', 'mail_scheme', 'mail_username', 'mail_password', 'mail_from_address', 'mail_from_name'], null)
             : [
@@ -88,27 +81,14 @@ class ConfigurationController extends Controller
         $this->save($request, $values, 'config_mail');
 
         return redirect()->route('admin.config.index')->with('status', $host === null
-            ? 'Konfigurasi email dikosongkan; periode ini memakai pengaturan email server (.env).'
-            : 'Konfigurasi email disimpan. Uji kirim email di menu Reminder Otomatis.');
-    }
-
-    /** Folder Google Drive Database: sama dengan kartu di Pengaturan Periode (ubah di satu tempat, yang lain ikut). */
-    public function folders(Request $request, PeriodSetup $setup): RedirectResponse
-    {
-        $period = Period::workspace();
-        abort_unless($period, 404);
-        DB::transaction(fn () => $setup->syncDriveFolders($period, (array) $request->input('drive_folders', [])));
-        ActivityLog::record('config_drive_folders', $period);
-
-        return redirect()->route('admin.config.index')->with('status', 'Folder Google Drive Database disimpan.');
+            ? 'Konfigurasi email dikosongkan; aplikasi memakai pengaturan email server (.env).'
+            : 'Konfigurasi email disimpan. Uji kirim email di menu Reminder Otomatis pada dashboard periode.');
     }
 
     private function save(Request $request, array $values, string $action): void
     {
-        $period = Period::workspace();
-        abort_unless($period, 404);
-        PeriodIntegration::store($period->id, $values, $request->user()->id);
+        IntegrationSetting::store($values, $request->user()->id);
         // Nilai rahasia tidak ikut dicatat
-        ActivityLog::record($action, $period);
+        ActivityLog::record($action);
     }
 }

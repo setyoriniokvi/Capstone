@@ -46,10 +46,11 @@ class MasterDataTest extends TestCase
         $this->assertStringContainsString('(admin)', $log->actor_label);
 
         // Kartu Log Perubahan Data di menu Log: siapa, kapan, sebelum → sesudah; menu Log lalu Master Data di sidebar
+        // (Konfigurasi tidak lagi di sidebar periode; dibuka admin fakultas dari Kelola Periode)
         $this->asAdmin()->get(route('admin.logs.index'))->assertOk()
             ->assertSee('Log Mahasiswa')->assertSee('Log Dosen')
             ->assertSee('Log Perubahan Data')->assertSee('email.benar@student.test')->assertSee($old)
-            ->assertSeeInOrder(['Rubrik Peer Review', 'Log', 'Master Data', 'Konfigurasi']);
+            ->assertSeeInOrder(['Rubrik Peer Review', 'Log', 'Master Data'])->assertDontSee(route('admin.config.index'), false);
     }
 
     public function test_lecturer_tab_and_page_size(): void

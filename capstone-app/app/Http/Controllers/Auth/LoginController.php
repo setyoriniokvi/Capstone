@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Throwable;
 
 /**
  * F1 — login dengan email + password. Akun dibuat admin (impor / input manual) atau lewat
@@ -50,61 +51,64 @@ class LoginController extends Controller
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
         ]);
-
-        $throttleKey = 'login-account:'.Str::lower($credentials['email']);
+        $email = Str::lower($credentials['email']);
+        $throttleKey = 'login-account:'.$email;
         if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_FAILED_PER_ACCOUNT)) {
             $minutes = (int) ceil(RateLimiter::availableIn($throttleKey) / 60);
 
-            return back()->withErrors(['email' => "Terlalu banyak percobaan masuk gagal untuk akun ini. Coba lagi dalam {$minutes} menit."])->onlyInput('email');
+            return $this->rejected("Terlalu banyak percobaan masuk gagal untuk akun ini. Coba lagi dalam {$minutes} menit.");
         }
 
-        $user = User::query()->where('email', Str::lower($credentials['email']))->first();
-
+        $user = User::query()->where('email', $email)->first();
         // Akun anggota yang dibuat ketua belum punya password sampai tim diterima admin (tautan atur password).
         if ($user?->isStudent() && $user->awaitingActivation()) {
-            return back()->withErrors(['email' => 'Akun Anda belum memiliki password. Atur password lewat tautan di email yang dikirim saat tim Anda diterima admin.'])->onlyInput('email');
+            return $this->rejected('Akun Anda belum memiliki password. Atur password lewat tautan di email yang dikirim saat tim Anda diterima admin.');
         }
-
         if (! $user || ! $user->password || ! Hash::check($credentials['password'], $user->password)) {
             RateLimiter::hit($throttleKey, self::LOCKOUT_SECONDS);
 
-            return back()->withErrors(['email' => 'Email atau password salah.'])->onlyInput('email');
+            return $this->rejected('Email atau password salah.');
         }
-
         if (! $user->is_active) {
-            return back()->withErrors(['email' => 'Akun Anda dinonaktifkan. Hubungi admin Capstone.'])->onlyInput('email');
+            return $this->rejected('Akun Anda dinonaktifkan. Hubungi admin Capstone.');
         }
-
         // Admin prodi: satu akun dapat dipakai beberapa periode; tanpa periode tidak ada yang dapat dikelola.
         $adminPeriod = $user->isProdiAdmin() ? EnsureAdminPeriod::defaultPeriodFor($user) : null;
         if ($user->isProdiAdmin() && ! $adminPeriod) {
-            return back()->withErrors(['email' => 'Akun admin prodi ini belum ditautkan ke periode mana pun. Hubungi admin fakultas.'])->onlyInput('email');
+            return $this->rejected('Akun admin prodi ini belum ditautkan ke periode mana pun. Hubungi admin fakultas.');
         }
-
         RateLimiter::clear($throttleKey);
 
-        // Verifikasi dua langkah dosen & mahasiswa: password benar → kode OTP ke email, kecuali perangkat ini diingat.
-        if ($this->verification->required($user) && ! $this->verification->trusted($request, $user)) {
-            try {
-                $this->verification->issue($user);
-            } catch (\Throwable $e) {
-                report($e);
+        return $this->verification->required($user) && ! $this->verification->trusted($request, $user)
+            ? $this->startVerification($request, $user)
+            : $this->complete($request, $user, $request->boolean('remember'), $adminPeriod);
+    }
 
-                return back()->withErrors(['email' => 'Kode verifikasi gagal dikirim ke email Anda. Coba lagi beberapa saat lagi atau hubungi admin Capstone.'])->onlyInput('email');
-            }
-            $request->session()->put(self::PENDING, ['user_id' => $user->id, 'remember' => $request->boolean('remember'), 'at' => now()->timestamp]);
+    private function rejected(string $message): RedirectResponse
+    {
+        return back()->withErrors(['email' => $message])->onlyInput('email');
+    }
 
-            return redirect()->route('login.otp');
+    /** Verifikasi dua langkah dosen & mahasiswa: password benar → kode OTP ke email, kecuali perangkat ini diingat. */
+    private function startVerification(Request $request, User $user): RedirectResponse
+    {
+        try {
+            $this->verification->issue($user);
+        } catch (Throwable $e) {
+            report($e);
+
+            return $this->rejected('Kode verifikasi gagal dikirim ke email Anda. Coba lagi beberapa saat lagi atau hubungi admin Capstone.');
         }
+        $request->session()->put(self::PENDING, ['user_id' => $user->id, 'remember' => $request->boolean('remember'), 'at' => now()->timestamp]);
 
-        return $this->complete($request, $user, $request->boolean('remember'), $adminPeriod);
+        return redirect()->route('login.otp');
     }
 
     /** Halaman isi kode OTP (setelah password benar). */
     public function showOtp(Request $request): View|RedirectResponse
     {
         if (! $user = $this->pendingUser($request)) {
-            return redirect()->route('login')->withErrors(['email' => 'Sesi verifikasi berakhir. Silakan masuk lagi.']);
+            return $this->verificationExpired();
         }
 
         return view('auth.login-otp', [
@@ -117,7 +121,7 @@ class LoginController extends Controller
     public function verifyOtp(Request $request): RedirectResponse
     {
         if (! $user = $this->pendingUser($request)) {
-            return redirect()->route('login')->withErrors(['email' => 'Sesi verifikasi berakhir. Silakan masuk lagi.']);
+            return $this->verificationExpired();
         }
         $data = $request->validate(['code' => ['required', 'string', 'regex:/^\s*\d{6}\s*$/']], ['code.regex' => 'Kode terdiri dari 6 angka.', 'code.required' => 'Masukkan kode dari email.']);
 
@@ -137,7 +141,7 @@ class LoginController extends Controller
     public function resendOtp(Request $request): RedirectResponse
     {
         if (! $user = $this->pendingUser($request)) {
-            return redirect()->route('login')->withErrors(['email' => 'Sesi verifikasi berakhir. Silakan masuk lagi.']);
+            return $this->verificationExpired();
         }
         $issued = $this->verification->issuedAt($user);
         if ($issued && $issued->diffInSeconds(now()) < self::RESEND_SECONDS) {
@@ -148,13 +152,18 @@ class LoginController extends Controller
 
         try {
             $this->verification->issue($user);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             report($e);
 
             return back()->withErrors(['code' => 'Kode verifikasi gagal dikirim. Coba lagi beberapa saat lagi atau hubungi admin Capstone.']);
         }
 
         return back()->with('status', 'Kode baru sudah dikirim ke email Anda.');
+    }
+
+    private function verificationExpired(): RedirectResponse
+    {
+        return redirect()->route('login')->withErrors(['email' => 'Sesi verifikasi berakhir. Silakan masuk lagi.']);
     }
 
     /** Akun yang sedang menunggu OTP di sesi ini (password sudah benar), atau null bila tidak ada / kedaluwarsa. */

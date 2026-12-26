@@ -8,7 +8,9 @@ use App\Models\Document;
 use App\Models\DocumentVersion;
 use App\Models\MasterDataLog;
 use App\Models\Period;
+use App\Models\ReminderDispatch;
 use App\Models\Team;
+use App\Models\User;
 use App\Services\DocumentService;
 use App\Services\MasterData\ProcessLogs;
 use App\Services\ScoreCalculator;
@@ -26,12 +28,13 @@ use Illuminate\View\View;
  *   Mahasiswa: Log Registrasi Tim · Pengajuan Topik · Log Bimbingan · Log Submission · Log Peer Review
  *   Dosen    : Status Dosen (pembimbing/penguji) · Pengajuan Topik Dosen · Log Penilaian
  * Kartu terakhir tab Mahasiswa & Dosen: Log Perubahan Data (MasterDataLogger) — siapa, kapan, sebelum → sesudah.
- * Tab Log Sinkronisasi Drive (F39 / F40): status unggahan dokumen periode ini ke Google Drive; aksi coba ulang &
+ * Tab Log Sinkronisasi Drive (F39 / F40): status unggahan dokumen periode ini ke Google Drive; aksi unggah ulang &
  * hapus permanen di DocumentController.
+ * Tab Log Reminder (F52): riwayat pengiriman reminder ke dosen (otomatis & manual); Kirim ulang di ReminderController.
  */
 class LogController extends Controller
 {
-    public const TABS = ['mahasiswa' => 'Log Mahasiswa', 'dosen' => 'Log Dosen', 'drive' => 'Log Sinkronisasi Drive'];
+    public const TABS = ['mahasiswa' => 'Log Mahasiswa', 'dosen' => 'Log Dosen', 'reminder' => 'Log Reminder', 'drive' => 'Log Sinkronisasi Drive'];
 
     public function index(Request $request, TeamRegistration $registration, ScoreCalculator $calculator, DocumentService $documents): View
     {
@@ -43,11 +46,32 @@ class LogController extends Controller
             $data = match ($tab) {
                 'mahasiswa' => $this->studentCards($request, $period, $registration) + ['changeLog' => $this->changeLog($request, $tab)],
                 'dosen' => $this->lecturerCards($request, $period, $calculator) + ['changeLog' => $this->changeLog($request, $tab)],
+                'reminder' => ['dispatches' => $this->reminderCard($request, $period)],
                 'drive' => $this->driveSyncCard($request, $period, $documents),
             };
         }
 
         return view('admin.logs.index', $data + ['tab' => $tab, 'tabs' => self::TABS]);
+    }
+
+    /** Log Reminder (riwayat pengiriman): cari (dosen / penerima / pekerjaan), filter status & kanal; bawaan terbaru di atas. */
+    private function reminderCard(Request $request, Period $period)
+    {
+        $query = ReminderDispatch::query()->where('period_id', $period->id)->with('lecturer')
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
+            ->when($request->filled('kanal'), fn ($q) => $q->where('channel', $request->string('kanal')))
+            ->when($request->filled('q'), function ($q) use ($request) {
+                $term = '%'.trim((string) $request->string('q')).'%';
+                $q->where(fn ($w) => $w->where('recipient', 'like', $term)->orWhere('payload', 'like', $term)
+                    ->orWhereHas('lecturer', fn ($u) => $u->where('name', 'like', $term)->orWhere('email', 'like', $term)));
+            });
+        Sorting::apply($query, $request, [
+            'waktu' => 'created_at',
+            'nama' => fn ($q, $dir) => $q->orderBy(User::query()->select('name')->whereColumn('users.id', 'reminder_dispatches.lecturer_id')->limit(1), $dir),
+            'kategori' => 'status',
+        ], 'waktu', 'desc');
+
+        return $query->paginate(30)->withQueryString();
     }
 
     /** Log Sinkronisasi Drive: cari (file / pemilik / tim), filter status, urut (bawaan: unggahan terbaru di atas). */

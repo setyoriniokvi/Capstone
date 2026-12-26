@@ -85,11 +85,6 @@ class TopicService
         return $topic;
     }
 
-    /**
-     * Aturan validasi formulir topik dosen (dosen maupun admin). Peminatan = peminatan pada aturan registrasi periode.
-     *
-     * @return array{0: array, 1: array} [rules, messages]
-     */
     /** Pilihan formulir topik dosen versi admin: prodi, peminatan periode, dan dosen (pengusul utama & bersama). */
     public function lecturerTopicFormData(?Period $period): array
     {
@@ -101,6 +96,11 @@ class TopicService
         ];
     }
 
+    /**
+     * Aturan validasi formulir topik dosen (dosen maupun admin). Peminatan = peminatan pada aturan registrasi periode.
+     *
+     * @return array{0: array, 1: array} [rules, messages]
+     */
     public function lecturerTopicRules(int $periodId): array
     {
         $allowed = RuleSpecialization::query()->whereHas('rule', fn ($q) => $q->where('period_id', $periodId))->pluck('name')->all();
@@ -347,30 +347,8 @@ class TopicService
                 'decided_at' => now(),
             ]);
 
-            if (! $accept) {
-                return;
-            }
-
-            $team = $application->team;
-            // Satu topik dosen diterima → pengajuan tim lain yang masih menunggu otomatis dibatalkan.
-            $team->applications()->whereKeyNot($application->id)->where('status', 'menunggu')->update([
-                'status' => 'dibatalkan',
-                'notes' => 'Dibatalkan otomatis: tim sudah diterima di topik lain.',
-                'decided_at' => now(),
-            ]);
-            TeamLecturer::updateOrCreate(
-                ['team_id' => $team->id, 'role' => 'pembimbing'],
-                ['lecturer_id' => $lecturer->id, 'source' => 'sistem', 'assigned_by' => null]
-            );
-            LecturerProfile::grant($lecturer->id, 'pembimbing');
-            $this->refreshFinalTopic($team);
-
-            if ($topic->remainingQuota() === 0) {
-                $topic->applications()->where('status', 'menunggu')->update([
-                    'status' => 'ditolak',
-                    'notes' => 'Kuota topik sudah penuh.',
-                    'decided_at' => now(),
-                ]);
+            if ($accept) {
+                $this->assignAcceptedTopic($application, $topic, $lecturer);
             }
         });
 
@@ -382,6 +360,32 @@ class TopicService
             "“{$application->topic->title}”".($notes ? " - {$notes}" : ''),
             route('mahasiswa.topic.index')
         );
+    }
+
+    /** Akibat lamaran diterima: lamaran lain tim dibatalkan, dosen menjadi pembimbing, topik final & kuota diperbarui. */
+    private function assignAcceptedTopic(TopicApplication $application, Topic $topic, User $lecturer): void
+    {
+        $team = $application->team;
+        // Satu topik dosen diterima → pengajuan tim lain yang masih menunggu otomatis dibatalkan.
+        $team->applications()->whereKeyNot($application->id)->where('status', 'menunggu')->update([
+            'status' => 'dibatalkan',
+            'notes' => 'Dibatalkan otomatis: tim sudah diterima di topik lain.',
+            'decided_at' => now(),
+        ]);
+        TeamLecturer::updateOrCreate(
+            ['team_id' => $team->id, 'role' => 'pembimbing'],
+            ['lecturer_id' => $lecturer->id, 'source' => 'sistem', 'assigned_by' => null]
+        );
+        LecturerProfile::grant($lecturer->id, 'pembimbing');
+        $this->refreshFinalTopic($team);
+
+        if ($topic->remainingQuota() === 0) {
+            $topic->applications()->where('status', 'menunggu')->update([
+                'status' => 'ditolak',
+                'notes' => 'Kuota topik sudah penuh.',
+                'decided_at' => now(),
+            ]);
+        }
     }
 
     /**

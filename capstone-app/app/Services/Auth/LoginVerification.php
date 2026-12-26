@@ -73,7 +73,7 @@ class LoginVerification
         ]);
 
         try {
-            MailSettings::applyForUser($user); // SMTP periode (menu Konfigurasi → Email), bila diisi
+            MailSettings::apply(); // SMTP dari menu Konfigurasi → Email, bila diisi
             $user->notifyNow(new LoginCode($code, self::CODE_MINUTES));
         } catch (\Throwable $e) {
             DB::table('login_codes')->where('user_id', $user->id)->delete();

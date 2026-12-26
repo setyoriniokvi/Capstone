@@ -76,8 +76,8 @@ Route::middleware(['auth', 'role:admin,admin_prodi', 'admin.period'])->prefix('a
         Route::get('ganti-password', [Lecturer\PasswordController::class, 'edit'])->name('password.edit');
         Route::put('ganti-password', [Lecturer\PasswordController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
 
-        // F2
-        Route::resource('periode', Admin\PeriodController::class)->parameters(['periode' => 'period'])->names('periods')->except('show');
+        // F2 — "Lihat pengaturan periode" (show, hanya dibaca) → "Ubah pengaturan periode" (edit, setelah konfirmasi)
+        Route::resource('periode', Admin\PeriodController::class)->parameters(['periode' => 'period'])->names('periods');
         Route::post('periode/{period}/aktifkan', [Admin\PeriodController::class, 'activate'])->name('periods.activate');
         Route::post('periode/{period}/nonaktifkan', [Admin\PeriodController::class, 'deactivate'])->name('periods.deactivate');
         Route::post('periode/{period}/milestone', [Admin\MilestoneController::class, 'store'])->name('milestones.store');
@@ -86,6 +86,17 @@ Route::middleware(['auth', 'role:admin,admin_prodi', 'admin.period'])->prefix('a
         Route::delete('periode/{period}/bentuk-penilaian/{component}', [Admin\AssessmentComponentController::class, 'destroy'])->name('periods.components.destroy');
         Route::put('milestone/{milestone}', [Admin\MilestoneController::class, 'update'])->name('milestones.update');
         Route::delete('milestone/{milestone}', [Admin\MilestoneController::class, 'destroy'])->name('milestones.destroy');
+
+        // Konfigurasi layanan luar untuk seluruh periode (tombol di samping "Periode baru"): WhatsApp (Fonnte),
+        // Email (SMTP), Koneksi Google Drive
+        Route::get('konfigurasi', [Admin\ConfigurationController::class, 'index'])->name('config.index');
+        Route::put('konfigurasi/whatsapp', [Admin\ConfigurationController::class, 'whatsapp'])->name('config.whatsapp');
+        Route::put('konfigurasi/email', [Admin\ConfigurationController::class, 'mail'])->name('config.mail');
+        // F33 / F40 — Koneksi Google Drive (kartu di menu Konfigurasi)
+        Route::put('google-drive/kredensial', [Admin\DriveConnectionController::class, 'credentials'])->name('drive.credentials');
+        Route::get('google-drive/hubungkan', [Admin\DriveConnectionController::class, 'connect'])->name('drive.connect');
+        Route::get('google-drive/callback', [Admin\DriveConnectionController::class, 'callback'])->name('drive.callback');
+        Route::delete('google-drive', [Admin\DriveConnectionController::class, 'destroy'])->name('drive.disconnect');
     });
 
     // F3 / F4 + impor
@@ -156,12 +167,6 @@ Route::middleware(['auth', 'role:admin,admin_prodi', 'admin.period'])->prefix('a
     Route::post('plotting/tim/{team}', [Admin\PlottingController::class, 'storeTeam'])->name('plotting.team');
     Route::delete('plotting/{assignment}', [Admin\PlottingController::class, 'destroy'])->name('plotting.destroy');
 
-    // Konfigurasi per periode: WhatsApp (Fonnte), Google Drive (OAuth), Folder Google Drive Database
-    Route::get('konfigurasi', [Admin\ConfigurationController::class, 'index'])->name('config.index');
-    Route::put('konfigurasi/whatsapp', [Admin\ConfigurationController::class, 'whatsapp'])->name('config.whatsapp');
-    Route::put('konfigurasi/email', [Admin\ConfigurationController::class, 'mail'])->name('config.mail');
-    Route::put('konfigurasi/folder-drive', [Admin\ConfigurationController::class, 'folders'])->name('config.folders');
-
     // F11 / F12
     Route::get('monitoring/progres', [Admin\MonitoringController::class, 'progress'])->name('monitoring.progress');
     Route::get('monitoring/progres/{team}/penilaian/{component}', [Admin\MonitoringController::class, 'assessment'])->name('monitoring.assessment');
@@ -213,12 +218,8 @@ Route::middleware(['auth', 'role:admin,admin_prodi', 'admin.period'])->prefix('a
     Route::post('reminder/kirim-manual', [Admin\ReminderController::class, 'sendManual'])->middleware('throttle:5,1')->name('reminders.manual');
     Route::post('reminder/uji', [Admin\ReminderController::class, 'test'])->middleware('throttle:10,1')->name('reminders.test');
 
-    // F33 / F40 — Koneksi & sinkronisasi Google Drive (tampil di menu Konfigurasi)
-    Route::put('google-drive/kredensial', [Admin\DriveConnectionController::class, 'credentials'])->name('drive.credentials');
-    Route::get('google-drive/hubungkan', [Admin\DriveConnectionController::class, 'connect'])->name('drive.connect');
-    Route::get('google-drive/callback', [Admin\DriveConnectionController::class, 'callback'])->name('drive.callback');
-    Route::delete('google-drive', [Admin\DriveConnectionController::class, 'destroy'])->name('drive.disconnect');
-    Route::post('dokumen/versi/{version}/ulang', [Admin\DocumentController::class, 'retry'])->name('documents.retry');
+    // F40 — sinkronisasi dokumen ke Google Drive (status di menu Log)
+    Route::post('dokumen/unggah-ulang', [Admin\DocumentController::class, 'retryMany'])->name('documents.retry-many');
     Route::delete('dokumen/{document}', [Admin\DocumentController::class, 'destroy'])->name('documents.destroy');
 });
 
@@ -276,7 +277,8 @@ Route::middleware(['auth', 'role:dosen'])->prefix('dosen')->name('dosen.')->grou
     Route::get('tim', [Lecturer\TeamController::class, 'index'])->name('teams.index');
     Route::get('tim-bimbingan', [Lecturer\TeamController::class, 'byRole'])->defaults('role', 'pembimbing')->name('teams.supervised');
     Route::get('tim-uji', [Lecturer\TeamController::class, 'byRole'])->defaults('role', 'penguji')->name('teams.examined');
-    Route::post('dokumen/{document}/feedback', [Lecturer\TeamController::class, 'feedback'])->name('documents.feedback');
+    // Report: tim bimbingan & uji yang belum / sudah mengumpulkan dokumen
+    Route::get('report', [Lecturer\TeamController::class, 'report'])->name('report');
 
     // F46
     Route::get('bimbingan', [Lecturer\LogbookController::class, 'index'])->name('logbooks.index');

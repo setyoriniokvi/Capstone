@@ -4,8 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
-use App\Models\Period;
-use App\Models\PeriodIntegration;
+use App\Models\IntegrationSetting;
 use App\Services\Drive\DriveOAuth;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,23 +14,21 @@ use Throwable;
 /**
  * F33–F41 — mode OAuth Google Drive: admin menghubungkan / memutuskan akun Google yang menyimpan dokumen.
  * Persetujuan dilakukan di halaman Google; aplikasi hanya menerima kode lalu menukarnya dengan token.
- * Client ID & Client Secret OAuth diisi per periode di kartu Koneksi Google Drive (kosong = periode tanpa nilai).
+ * Client ID & Client Secret OAuth diisi di kartu Koneksi Google Drive (Kelola Periode → Konfigurasi; satu untuk seluruh periode).
  */
 class DriveConnectionController extends Controller
 {
     private const STATE_KEY = 'gdrive_oauth_state';
 
     /**
-     * Mode (OAuth / service account) + kredensialnya, per periode.
-     * OAuth: Client ID + Client Secret; field berisi nilai saat ini (secret disensor), dikosongkan = periode tanpa nilai.
+     * Mode (OAuth / service account) + kredensialnya.
+     * OAuth: Client ID + Client Secret; field berisi nilai saat ini (secret disensor), dikosongkan = tanpa nilai.
      * Service account: file JSON dari Google Cloud (disimpan terenkripsi); tanpa file baru = file lama tetap dipakai.
      */
     public function credentials(Request $request): RedirectResponse
     {
-        $period = Period::workspace();
-        abort_unless($period, 404);
         $data = $request->validate([
-            'drive_auth' => ['required', 'in:'.implode(',', array_keys(PeriodIntegration::DRIVE_AUTHS))],
+            'drive_auth' => ['required', 'in:'.implode(',', array_keys(IntegrationSetting::DRIVE_AUTHS))],
             'drive_client_id' => ['nullable', 'string', 'max:255'],
             'drive_client_secret' => ['nullable', 'string', 'max:255'],
             'drive_service_account' => ['nullable', 'file', 'max:20'],
@@ -50,16 +47,16 @@ class DriveConnectionController extends Controller
             }
             $values['drive_service_account'] = $json;
         }
-        PeriodIntegration::store($period->id, $values, $request->user()->id);
+        IntegrationSetting::store($values, $request->user()->id);
         // Nilai rahasia tidak ikut dicatat
-        ActivityLog::record('config_drive', $period);
+        ActivityLog::record('config_drive');
 
         return redirect()->route('admin.config.index')->with('status', 'Koneksi Google Drive disimpan.');
     }
 
     public function connect(Request $request, DriveOAuth $oauth): RedirectResponse
     {
-        if (PeriodIntegration::driveAuth() !== 'oauth' || ! $oauth->configured()) {
+        if (IntegrationSetting::driveAuth() !== 'oauth' || ! $oauth->configured()) {
             return redirect()->route('admin.config.index')->withErrors(['drive' => 'Pilih mode OAuth lalu isi Client ID & Client Secret di kartu Koneksi Google Drive terlebih dahulu.']);
         }
 

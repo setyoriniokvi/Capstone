@@ -11,9 +11,9 @@
 @endphp
 <div class="login-credits {{ $class ?? '' }}">
     <p class="login-credits__label">Dikembangkan oleh</p>
-    <ul class="login-credits__list">
+    <ul class="login-credits__list" x-data="loginCredits" @touchstart.window.passive="closeOutside">
         @foreach ($credits as $person)
-            <li class="login-credit" tabindex="0">
+            <li class="login-credit" tabindex="0" @click="open">
                 <div class="login-credit__card">
                     <img src="{{ Vite::asset('resources/images/credits/'.$person['photo'].'.webp') }}" alt="" width="240" height="240" loading="lazy" decoding="async" class="login-credit__photo">
                     <span class="login-credit__info">

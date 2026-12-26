@@ -337,10 +337,11 @@ body[data-sidebar='open'] .shell-mark {
         container-type: inline-size;
         transition: opacity var(--dur-fast) var(--ease-out);
     }
-    .login-credits__list:has(.login-credit:hover, .login-credit:focus-visible) .login-credit:not(:hover, :focus-visible) {
+    .login-credits--hero .login-credits__list:has(.login-credit:hover, .login-credit:focus-visible) .login-credit:not(:hover, :focus-visible) {
         opacity: 0.4;
     }
-    /* Di HP tidak ada hover: ketuk foto (fokus) untuk membuka pil, ketuk di luar untuk menutup */
+    /* --panel hanya memakai fokus: ketuk foto untuk membuka pil, ketuk di luar untuk menutup. :hover sengaja tidak dipakai
+       karena di layar sentuh menempel setelah diketuk, sehingga pil tidak mau menutup. */
     .login-credits--panel .login-credits__list:has(.login-credit:focus) .login-credit:not(:focus) {
         opacity: 0.4;
     }
@@ -353,12 +354,12 @@ body[data-sidebar='open'] .shell-mark {
         transition: transform var(--dur-fast) var(--ease-out), max-width 260ms var(--ease-out), border-color var(--dur-fast) var(--ease-out),
             background-color var(--dur-fast) var(--ease-out);
     }
-    .login-credit:hover,
+    .login-credits--hero .login-credit:hover,
     .login-credit:focus-visible,
     .login-credits--panel .login-credit:focus {
         @apply z-10;
     }
-    .login-credit:hover .login-credit__card,
+    .login-credits--hero .login-credit:hover .login-credit__card,
     .login-credit:focus-visible .login-credit__card,
     .login-credits--panel .login-credit:focus .login-credit__card {
         @apply border-white/30 bg-white/10 pr-5 shadow-lg backdrop-blur-md;
@@ -370,9 +371,17 @@ body[data-sidebar='open'] .shell-mark {
         /* Cincin gelap tipis agar foto yang bertumpuk tetap terpisah */
         box-shadow: 0 0 0 2px rgba(8, 18, 12, 0.85);
     }
+    /* Tertutup: teks transparan. shrink-0: kotak teks tidak boleh menyusut jadi nol, kalau menyusut tulisannya meluber
+       menimpa foto pada pil yang memanjang ke kiri. */
     .login-credit__info {
-        @apply ml-3 flex min-w-0 flex-col justify-center gap-[3cqw] whitespace-nowrap;
+        @apply ml-3 flex shrink-0 flex-col justify-center gap-[3cqw] whitespace-nowrap opacity-0;
         line-height: 1.15;
+        transition: opacity var(--dur-fast) var(--ease-out);
+    }
+    .login-credits--hero .login-credit:hover .login-credit__info,
+    .login-credit:focus-visible .login-credit__info,
+    .login-credits--panel .login-credit:focus .login-credit__info {
+        @apply opacity-100;
     }
     .login-credit__name {
         @apply font-medium text-white;
@@ -422,14 +431,12 @@ body[data-sidebar='open'] .shell-mark {
     .login-credits--panel .login-credit__photo {
         box-shadow: 0 0 0 2px var(--color-surface);
     }
-    .login-credits--panel .login-credit:hover .login-credit__card,
-    .login-credits--panel .login-credit:focus-visible .login-credit__card,
     .login-credits--panel .login-credit:focus .login-credit__card {
         @apply border-rule shadow-md;
-        background-color: color-mix(in srgb, var(--color-surface) 85%, transparent);
+        background-color: color-mix(in srgb, var(--color-surface) 96%, transparent);
         transform: none;
     }
-    .login-credits--panel .login-credit:nth-child(n + 3):is(:hover, :focus-visible, :focus) .login-credit__card {
+    .login-credits--panel .login-credit:nth-child(n + 3):focus .login-credit__card {
         @apply pl-5 pr-0;
     }
     .login-credits--panel .login-credit__name {

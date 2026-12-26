@@ -25,6 +25,7 @@ import './tables/scroll-pager';
 import './tables/selection';
 import './tables/sort';
 import './pages/admin-settings';
+import './pages/login';
 import './pages/period-form';
 import './pages/score-sheet';
 import './pages/peer-review';

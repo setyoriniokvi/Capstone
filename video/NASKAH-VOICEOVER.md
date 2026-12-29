@@ -16,7 +16,9 @@ Bahasa Indonesia santai (bukan gaya pembaca berita), seperti orang yang sedang c
 | 8 | 00:25.17 | 2.1 dtk | Kredit tim | **Dibuat oleh Du Bist Gut Genug.** | Bangga tapi rendah hati. Nama tim diucapkan jelas. |
 | 9 | 00:27.87 | 1.9 dtk | Penutup · klik sicapsi.com | **Yuk, kunjungi Sicapsi dot com!** | Mengajak, tersenyum. Ucapkan "titik kom" jelas; selesai tepat saat tombol diklik. |
 
-> Suara saat ini: ElevenLabs `eleven_v4`, suara Leon (`public/audio/vo`). Alternatif suara Bunga ada di `public/audio/vo-bunga`; pakai dengan `VO_DIR=public/audio/vo-bunga npm run audio`.
+> Pelafalan: "Sicapsi" dibaca si-cap-si ("c" seperti pada kata *cap*), bukan si-kap-si.
+>
+> Suara saat ini: ElevenLabs `eleven_v4`, suara Leon (`public/audio/vo`). Alternatif suara Bunga (masih melafalkan si-kap-si) ada di `public/audio/vo-bunga`; pakai dengan `VO_DIR=public/audio/vo-bunga npm run audio`.
 
 ## Tips rekaman
 

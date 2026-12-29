@@ -1,59 +1,59 @@
 {
-  "voice": "Suara perempuan/laki-laki Indonesia, hangat, santai, ritme percakapan (bukan pembaca berita)",
+  "voice": "ElevenLabs eleven_v4, Bahasa Indonesia, hangat & mengajak",
   "lines": [
     {
       "id": "01-hook",
-      "f": 8,
-      "max": 62,
-      "text": "Enam belas minggu... satu alur. Sicapsi."
+      "f": 4,
+      "max": 92,
+      "text": "Enam belas minggu, satu alur. Sicapsi!"
     },
     {
       "id": "02-admin",
       "f": 98,
-      "max": 118,
-      "text": "Syarat dicek otomatis, keputusan akhir... tetap di tangan admin."
+      "max": 132,
+      "text": "Syarat tim? Dicek otomatis. Keputusannya, tetap di tangan admin."
     },
     {
       "id": "03-mhs",
       "f": 233,
-      "max": 80,
-      "text": "Mahasiswa bisa lihat semuanya, dalam satu layar."
+      "max": 82,
+      "text": "Semua progres timmu, cukup di satu layar!"
     },
     {
       "id": "04-bimbingan",
-      "f": 327,
-      "max": 105,
-      "text": "Bimbingan disetujui dosen, progres tim langsung naik. Bahkan di HP."
+      "f": 319,
+      "max": 116,
+      "text": "Dosen setuju, progres langsung naik. Dari HP juga bisa!"
     },
     {
       "id": "05-rubrik",
-      "f": 443,
-      "max": 108,
-      "text": "Nilai? Dihitung otomatis dari rubrik, rumusnya bisa disesuaikan."
+      "f": 440,
+      "max": 114,
+      "text": "Nilai? Dihitung otomatis, dan rumusnya bisa disesuaikan."
     },
     {
       "id": "06-email",
-      "f": 561,
-      "max": 105,
-      "text": "Ada dosen yang telat menilai? Tenang... pengingatnya terkirim otomatis lewat email."
+      "f": 558,
+      "max": 117,
+      "text": "Dosen telat menilai? Tenang... diingatkan otomatis lewat email."
     },
     {
       "id": "07-rekap",
-      "f": 681,
-      "max": 66,
-      "text": "Nilai akhir terekap, siap diekspor ke iGadis."
+      "f": 679,
+      "max": 72,
+      "text": "Nilai akhir beres, tinggal ekspor ke iGadis!"
     },
     {
       "id": "09-kredit",
-      "f": 754,
-      "max": 55,
+      "f": 755,
+      "max": 62,
       "text": "Dibuat oleh Du Bist Gut Genug."
     },
     {
       "id": "08-outro",
       "f": 836,
-      "max": 60,
-      "text": "Kunjungi Sicapsi titik kom."
+      "max": 56,
+      "text": "Yuk, kunjungi Sicapsi dot com!"
     }
   ]
 }

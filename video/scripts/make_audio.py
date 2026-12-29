@@ -97,7 +97,8 @@ def read_wav(path):
         a = np.interp(np.arange(int(len(a) * SR / sr)) / SR, np.arange(len(a)) / sr, a)
     return a
 
-vo_dir = ROOT / "public/audio/vo"
+import os
+vo_dir = pathlib.Path(os.environ.get("VO_DIR", ROOT / "public/audio/vo"))
 voice = np.zeros(N); duck = np.ones(N)
 VO = json.loads((ROOT / "src/vo.json").read_text())["lines"]
 n_vo = 0
@@ -107,7 +108,7 @@ for line in VO:
     a = read_wav(f); o = int(line["f"] / FPS * SR); e = min(N, o + len(a))
     voice[o:e] += a[:e - o]; n_vo += 1
     r = np.arange(max(0, o - int(.15 * SR)), min(N, e + int(.25 * SR)))
-    duck[r] = np.minimum(duck[r], 0.42)
+    duck[r] = np.minimum(duck[r], 0.28)
 if n_vo:
     k = int(.08 * SR); duck = np.convolve(duck, np.ones(k) / k, mode="same")
     mix = mix * duck
@@ -117,11 +118,11 @@ if n_vo:
 
 mix = np.tanh(mix * 1.1) / np.tanh(1.1)
 mix *= np.clip((N - np.arange(N)) / (.45 * SR), 0, 1)  # akor penutup tidak terpotong di frame terakhir
-mix *= 0.89 / max(1e-6, np.abs(mix).max())
+mix *= 0.78 / max(1e-6, np.abs(mix).max())
 # stereo: lebarkan sedikit dengan jeda Haas
 L = mix; R = np.concatenate([np.zeros(int(.0006 * SR)), mix[:-int(.0006 * SR)]])
 pcm = (np.stack([L, R], 1) * 32767).astype("<i2")
-out = ROOT / "public/audio/bumper.wav"
+out = pathlib.Path(os.environ.get("OUT_WAV", ROOT / "public/audio/bumper.wav"))
 out.parent.mkdir(parents=True, exist_ok=True)
 with wave.open(str(out), "wb") as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())

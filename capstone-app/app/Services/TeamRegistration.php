@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Notifications\AccountActivation;
 use App\Notifications\SystemNotice;
 use App\Notifications\TeamRegistrationDecision;
+use App\Support\MailSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -34,15 +35,38 @@ class TeamRegistration
     public function __construct(private ScreeningService $screening) {}
 
     /**
-     * Mahasiswa yang dapat di-invite ketua dari menu Tim Saya: aktif, belum bertim pada periode ini, bukan ketua sendiri.
-     * Akun tetap tersimpan walau timnya dihapus admin, jadi anggota lama dapat dipilih lagi.
+     * Mahasiswa aktif yang belum bertim (undangan diterima) pada periode ini — pilihan anggota di Tim Saya (tanpa ketua
+     * sendiri, $leader) dan di formulir tim admin. Akun tetap tersimpan walau timnya dihapus admin, jadi anggota lama
+     * dapat dipilih lagi.
      */
-    public function availableStudents(Period $period, User $leader): Collection
+    public function availableStudents(Period $period, ?User $leader = null): Collection
     {
-        return User::query()->students()->where('is_active', true)->whereKeyNot($leader->id)
+        return User::query()->students()->inPeriod($period, true)->when($leader, fn ($q) => $q->whereKeyNot($leader->id))
             ->whereDoesntHave('memberships', fn ($q) => $q->where('invite_status', 'diterima')
                 ->whereHas('team', fn ($t) => $t->where('period_id', $period->id)))
-            ->orderBy('name')->get(['id', 'name', 'nim', 'email', 'specialization', 'origin_region']);
+            ->orderBy('name')->get(['id', 'name', 'nim', 'class_name', 'email', 'specialization', 'origin_region']);
+    }
+
+    /**
+     * Mahasiswa yang boleh dipilih di formulir tim admin: yang belum bertim, ditambah anggota tim yang sedang diubah.
+     *
+     * @return list<int>
+     */
+    public function selectableStudentIds(Period $period, ?Team $team = null): array
+    {
+        return $this->availableStudents($period)->pluck('id')->merge($team?->members->pluck('user_id') ?? [])->all();
+    }
+
+    /** Samakan anggota tim dengan daftar (indeks 0 = ketua); anggota yang dikeluarkan beserta lampirannya dihapus. */
+    public function syncMembers(Team $team, array $ids): void
+    {
+        $team->members()->whereNotIn('user_id', $ids)->get()->each(function (TeamMember $member) {
+            Storage::disk('local')->delete(array_filter([$member->khs_path, $member->domicile_path]));
+            $member->delete();
+        });
+        foreach ($ids as $i => $id) {
+            $team->members()->updateOrCreate(['user_id' => $id], ['is_leader' => $i === 0, 'invite_status' => 'diterima', 'responded_at' => now()]);
+        }
     }
 
     /**
@@ -68,7 +92,7 @@ class TeamRegistration
         });
     }
 
-    /** Pilihan formulir: mata kuliah prasyarat & peminatan dari aturan periode, indeks nilai dari config. */
+    /** Pilihan formulir: mata kuliah prasyarat, peminatan & kelas dari aturan periode, indeks nilai dari config. */
     public function options(?Period $period): array
     {
         $rule = $period?->registrationRule()->with('courses', 'specializations')->first();
@@ -76,6 +100,7 @@ class TeamRegistration
         return [
             'courses' => $rule?->courses ?? collect(),
             'specializations' => $rule?->specializations->pluck('name') ?? collect(),
+            'classes' => collect($rule?->classes ?? []),
             'grades' => config('capstone.course_grades'),
             'teamSize' => config('capstone.team_size'),
         ];
@@ -150,6 +175,23 @@ class TeamRegistration
         }
 
         return ['name' => $data['name'], 'people' => $people->values()];
+    }
+
+    /**
+     * Validasi + simpan dalam satu transaksi yang mengunci baris periode: registrasi bersamaan di periode yang sama
+     * diproses bergantian, sehingga cek "sudah tergabung di tim lain" dan "nama tim sudah dipakai" tidak dapat
+     * dilewati oleh dua permintaan yang datang hampir bersamaan (satu mahasiswa di dua tim / nama tim ganda).
+     */
+    public function register(Request $request, Period $period, ?User $leader = null): Team
+    {
+        return DB::transaction(function () use ($request, $period, $leader) {
+            Period::query()->whereKey($period->id)->lockForUpdate()->first();
+            if ($leader && $leader->teamFor($period)) {
+                throw ValidationException::withMessages(['team' => 'Anda sudah tergabung dalam tim pada periode ini.']);
+            }
+
+            return $this->save($period, $this->validate($request, $period, $leader), $request);
+        });
     }
 
     /** Simpan akun ketua & anggota, tim baru (status menunggu), dan lampiran KHS. */
@@ -241,6 +283,8 @@ class TeamRegistration
      */
     public function notifyDecision(Team $team, bool $approved, ?string $notes): array
     {
+        MailSettings::apply();
+
         return $this->mail($team->activeUsers()->get(), fn () => new TeamRegistrationDecision($team, $approved, $notes));
     }
 
@@ -248,6 +292,8 @@ class TeamRegistration
     public function resendActivation(Team $team): array
     {
         $pending = $team->activeUsers()->get()->filter(fn (User $u) => $u->awaitingActivation());
+
+        MailSettings::apply();
 
         return $this->mail($pending, fn () => new AccountActivation($team));
     }
@@ -275,8 +321,11 @@ class TeamRegistration
             "{$path}.name" => ['required', 'string', 'max:150'],
             "{$path}.email" => ['required', 'email', 'max:150'],
             "{$path}.specialization" => ['nullable', 'string', Rule::in($options['specializations']->all())],
+            // Kelas wajib bila admin sudah mengisi daftar kelas periode ini
+            "{$path}.class_name" => $options['classes']->isEmpty() ? ['nullable', 'string', 'max:30'] : ['required', Rule::in($options['classes']->all())],
             "{$path}.sks_passed" => ['required', 'integer', 'between:0,200'],
-            "{$path}.origin_region" => ['required', 'string', 'max:100'],
+            // Dari daftar kabupaten/kota, atau diketik manual bila tidak ada di daftar
+            "{$path}.origin_region" => ['required', 'string', 'min:3', 'max:100'],
             "{$path}.khs" => ['required', 'file',
                 'mimes:'.implode(',', config('capstone.upload.attachment_mimes')), 'max:'.config('capstone.upload.attachment_max_kb')],
         ];
@@ -297,6 +346,12 @@ class TeamRegistration
             '*.nim.regex' => 'NIM hanya berisi angka.',
             '*.specialization.in' => 'Pilih peminatan dari daftar.',
             '*.khs.required' => 'Unggah KHS.',
+            '*.origin_region.min' => 'Daerah asal minimal 3 karakter.',
+            'members.*.origin_region.min' => 'Daerah asal minimal 3 karakter.',
+            '*.class_name.required' => 'Pilih kelas.',
+            'members.*.class_name.required' => 'Pilih kelas.',
+            '*.class_name.in' => 'Pilih kelas dari daftar.',
+            'members.*.class_name.in' => 'Pilih kelas dari daftar.',
             '*.grades.*.required' => 'Pilih indeks nilai.',
             'leader.password.confirmed' => 'Konfirmasi password tidak sama.',
         ];
@@ -379,6 +434,9 @@ class TeamRegistration
             'sks_passed' => (int) $d['sks_passed'],
             'origin_region' => trim($d['origin_region']),
         ]);
+        if (filled($d['class_name'] ?? null)) {
+            $user->class_name = $d['class_name'];
+        }
         // Peminatan kosong tidak menimpa peminatan yang sudah diisi admin untuk NIM ini.
         if (filled($d['specialization'] ?? null)) {
             $user->specialization = $d['specialization'];

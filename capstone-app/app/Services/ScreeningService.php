@@ -59,7 +59,7 @@ class ScreeningService
         }
 
         $passed = collect($checks)->where('passed', true)->count();
-        $score = $checks === [] ? 0 : (int) round($passed / count($checks) * 100);
+        $score = (int) round($passed / count($checks) * 100);
 
         return ['checks' => $checks, 'score' => $score, 'passed' => $passed === count($checks)];
     }
@@ -78,7 +78,7 @@ class ScreeningService
         $checks = [];
 
         if ($student->sks_passed === null) {
-            $checks[] = $this->check('sks', 'SKS lulus', false, 'Data SKS belum tersedia — hubungi admin');
+            $checks[] = $this->check('sks', 'SKS lulus', false, 'Data SKS belum tersedia - hubungi admin');
         } else {
             $minSks = $rule?->min_sks ?? 0;
             $checks[] = $this->check('sks', "SKS lulus minimal {$minSks}", $student->sks_passed >= $minSks, "{$student->sks_passed} SKS");
@@ -91,7 +91,7 @@ class ScreeningService
             $grade = $grades->get(mb_strtoupper($course->code));
             $checks[] = $this->check(
                 'mk_'.$course->code,
-                "Lulus {$course->code} — {$course->name}",
+                "Lulus {$course->code} - {$course->name}",
                 $passed,
                 $grade ? "Indeks nilai {$grade}" : ($passed ? 'Lulus' : 'Belum tercatat lulus')
             );
@@ -123,7 +123,7 @@ class ScreeningService
      * Ringkasan screening per syarat tingkat tim untuk halaman Tim Saya: SKS, prasyarat mata kuliah,
      * multikultural, multidisiplin — mengikuti aturan registrasi prodi tim pada periode (F5).
      *
-     * @return array{prodi: ?string, checks: list<array{label: string, passed: bool, detail: string}>}
+     * @return array{checks: list<array{label: string, passed: bool, detail: string}>}
      */
     public function summary(Team $team): array
     {

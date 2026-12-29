@@ -2,16 +2,19 @@
 
 namespace App\Services\Drive;
 
+use App\Models\IntegrationSetting;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 
 /**
- * Klien Google Drive API v3. Dua cara autentikasi (GOOGLE_DRIVE_AUTH):
- * - service_account (bawaan): JWT bearer dari file JSON service account. Folder tujuan sebaiknya berada di Shared Drive
+ * Klien Google Drive API v3. Dua cara autentikasi, dipilih di kartu Koneksi Google Drive (Kelola Periode → Konfigurasi;
+ * dibaca saat dipakai, jadi perubahan langsung berlaku untuk job sinkronisasi):
+ * - service_account: JWT bearer dari file JSON service account yang diunggah di menu Konfigurasi. Folder tujuan sebaiknya berada di Shared Drive
  *   yang membagikan akses ke email service account, karena service account tidak memiliki kuota My Drive.
- * - oauth: akun Google yang dihubungkan admin (DriveOAuth); file tersimpan di Drive akun itu.
+ * - oauth (bawaan): akun Google yang dihubungkan admin (DriveOAuth); file tersimpan di Drive akun itu.
  */
 class GoogleDriveClient implements DriveGateway
 {
@@ -19,9 +22,7 @@ class GoogleDriveClient implements DriveGateway
 
     private const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 
-    private ?array $credentials = null;
-
-    public function __construct(private readonly ?string $credentialsPath, private readonly ?DriveOAuth $oauth = null) {}
+    public function __construct(private readonly DriveOAuth $oauth) {}
 
     public function createFolder(string $name, ?string $parentId): string
     {
@@ -75,6 +76,13 @@ class GoogleDriveClient implements DriveGateway
         ])->throw();
     }
 
+    public function download(string $fileId): StreamInterface
+    {
+        return Http::withToken($this->token())->timeout(300)->withOptions(['stream' => true])
+            ->get(self::API."/files/{$fileId}?alt=media&supportsAllDrives=true")
+            ->throw()->toPsrResponse()->getBody();
+    }
+
     private function sendContent(?string $location, string $mime, string $localPath): array
     {
         if (! $location) {
@@ -108,11 +116,14 @@ class GoogleDriveClient implements DriveGateway
 
     private function token(): string
     {
-        if ($this->oauth) {
+        if (IntegrationSetting::driveAuth() === 'oauth') {
             return $this->oauth->accessToken();
         }
 
-        $credentials = $this->credentials();
+        $credentials = IntegrationSetting::driveServiceAccount();
+        if (! $credentials || blank($credentials['client_email'] ?? null) || blank($credentials['private_key'] ?? null)) {
+            throw new RuntimeException('File JSON service account Google Drive belum diunggah. Unggah di Kelola Periode → Konfigurasi.');
+        }
 
         return Cache::remember('gdrive.token.'.md5($credentials['client_email']), 3000, function () use ($credentials) {
             $now = time();
@@ -134,19 +145,6 @@ class GoogleDriveClient implements DriveGateway
                 'assertion' => "{$header}.{$claims}.".$this->base64($signature),
             ])->throw()->json('access_token');
         });
-    }
-
-    private function credentials(): array
-    {
-        if ($this->credentials) {
-            return $this->credentials;
-        }
-
-        if (! $this->credentialsPath || ! is_readable($this->credentialsPath)) {
-            throw new RuntimeException('File kredensial service account Google Drive tidak ditemukan.');
-        }
-
-        return $this->credentials = json_decode(file_get_contents($this->credentialsPath), true, flags: JSON_THROW_ON_ERROR);
     }
 
     private function base64(string $value): string

@@ -5,13 +5,17 @@ namespace App\Services;
 use App\Models\ActivityLog;
 use App\Models\ForbiddenKeyword;
 use App\Models\LecturerProfile;
+use App\Models\Period;
+use App\Models\RegistrationRule;
 use App\Models\RuleSpecialization;
+use App\Models\StudyProgram;
 use App\Models\Team;
 use App\Models\TeamLecturer;
 use App\Models\Topic;
 use App\Models\TopicApplication;
 use App\Models\User;
 use App\Notifications\SystemNotice;
+use App\Support\PeriodContext;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -33,10 +37,10 @@ class TopicService
             ->all();
     }
 
-    /** Periksa ulang topik yang masih menunggu approval setelah daftar kata kunci terlarang jenis topik itu berubah. */
+    /** Periksa ulang topik periode konteks yang masih menunggu approval setelah daftar kata kunci terlarang jenis topik itu berubah. */
     public function refreshKeywordHits(string $source): int
     {
-        $topics = Topic::query()->where('source', $source)->where('status', 'menunggu')->get();
+        $topics = Topic::query()->where('period_id', PeriodContext::id())->where('source', $source)->where('status', 'menunggu')->get();
         foreach ($topics as $topic) {
             $topic->update(['keyword_hits' => $this->keywordHits($topic->title.' '.$topic->description, $source)]);
         }
@@ -68,6 +72,7 @@ class TopicService
             'description' => $data['description'],
             'field' => $data['field'] ?? $topic?->field,
             'object' => $data['object'] ?? null,
+            'object_detail' => $data['object_detail'] ?? null,
             'status' => 'menunggu',
             'review_notes' => null,
             'reviewed_by' => null,
@@ -81,6 +86,17 @@ class TopicService
         return $topic;
     }
 
+    /** Pilihan formulir topik dosen versi admin: prodi, peminatan periode, dan dosen (pengusul utama & bersama). */
+    public function lecturerTopicFormData(?Period $period): array
+    {
+        return [
+            'programs' => StudyProgram::query()->orderBy('name')->get(),
+            'prodiSpecializations' => $period ? RegistrationRule::query()->where('period_id', $period->id)->with('specializations')->get()
+                ->flatMap(fn (RegistrationRule $rule) => $rule->specializations->pluck('name'))->unique()->sort()->values() : collect(),
+            'lecturers' => User::query()->lecturers()->inPeriod(active: true)->with('lecturerProfile')->orderBy('name')->get(),
+        ];
+    }
+
     /**
      * Aturan validasi formulir topik dosen (dosen maupun admin). Peminatan = peminatan pada aturan registrasi periode.
      *
@@ -89,7 +105,7 @@ class TopicService
     public function lecturerTopicRules(int $periodId): array
     {
         $allowed = RuleSpecialization::query()->whereHas('rule', fn ($q) => $q->where('period_id', $periodId))->pluck('name')->all();
-        $lecturer = Rule::exists('users', 'id')->where('role', 'dosen')->where('is_active', true);
+        $lecturer = User::lecturerRule($periodId);
 
         return [[
             'title' => ['required', 'string', 'max:255'],
@@ -244,7 +260,7 @@ class TopicService
         $title = $approve ? 'Topik diterima' : 'Topik ditolak';
         $recipients = $topic->source === 'mandiri' ? $topic->team->activeUsers : $this->proposersOf($topic);
         $url = $topic->source === 'mandiri' ? route('mahasiswa.topic.index') : route('dosen.topics.index');
-        SystemNotice::sendTo($recipients, $title, "“{$topic->title}”".($notes ? " — {$notes}" : ''), $url);
+        SystemNotice::sendTo($recipients, $title, "“{$topic->title}”".($notes ? " - {$notes}" : ''), $url);
     }
 
     /**
@@ -252,6 +268,22 @@ class TopicService
      * topik mandiri diterima. Tim tanpa topik mandiri yang lamarannya ditolak belum memiliki topik final.
      */
     public function apply(Team $team, Topic $topic, string $portfolioUrl): TopicApplication
+    {
+        // Kunci baris tim & topik: klik ganda / dua anggota tim yang melamar bersamaan tidak menghasilkan lamaran ganda,
+        // dan cek kuota memakai data terbaru.
+        $application = DB::transaction(function () use ($team, $topic, $portfolioUrl) {
+            $team = Team::query()->lockForUpdate()->findOrFail($team->id);
+            $topic = Topic::query()->lockForUpdate()->findOrFail($topic->id);
+
+            return $this->createApplication($team, $topic, $portfolioUrl);
+        });
+
+        SystemNotice::sendTo($this->proposersOf($topic), 'Lamaran topik baru', "{$team->name} melamar “{$topic->title}”.", route('dosen.applications.show', $topic));
+
+        return $application;
+    }
+
+    private function createApplication(Team $team, Topic $topic, string $portfolioUrl): TopicApplication
     {
         $errors = match (true) {
             $team->status !== 'diterima' => 'Registrasi tim belum diterima.',
@@ -266,15 +298,11 @@ class TopicService
             throw ValidationException::withMessages(['topic' => $errors]);
         }
 
-        $application = TopicApplication::create([
+        return TopicApplication::create([
             'topic_id' => $topic->id,
             'team_id' => $team->id,
             'portfolio_url' => $portfolioUrl,
         ]);
-
-        SystemNotice::sendTo($this->proposersOf($topic), 'Lamaran topik baru', "{$team->name} melamar “{$topic->title}”.", route('dosen.applications.show', $topic));
-
-        return $application;
     }
 
     public function withdraw(TopicApplication $application): void
@@ -298,8 +326,12 @@ class TopicService
     public function decide(TopicApplication $application, bool $accept, ?string $notes, User $lecturer): void
     {
         DB::transaction(function () use ($application, $accept, $notes, $lecturer) {
-            $application = TopicApplication::query()->lockForUpdate()->findOrFail($application->id);
+            // Urutan kunci sama dengan apply(): tim → topik → lamaran. Mengunci lamaran lebih dulu membuat dua dosen yang
+            // memutuskan lamaran berbeda pada topik yang sama saling menunggu (deadlock MySQL → halaman error), karena
+            // keputusan "diterima" ikut mengubah lamaran lain milik topik/tim tersebut.
+            Team::query()->lockForUpdate()->findOrFail($application->team_id);
             $topic = Topic::query()->lockForUpdate()->findOrFail($application->topic_id);
+            $application = TopicApplication::query()->lockForUpdate()->findOrFail($application->id);
 
             if ($application->status !== 'menunggu') {
                 throw ValidationException::withMessages(['application' => 'Lamaran ini sudah diputuskan.']);
@@ -316,30 +348,8 @@ class TopicService
                 'decided_at' => now(),
             ]);
 
-            if (! $accept) {
-                return;
-            }
-
-            $team = $application->team;
-            // Satu topik dosen diterima → pengajuan tim lain yang masih menunggu otomatis dibatalkan.
-            $team->applications()->whereKeyNot($application->id)->where('status', 'menunggu')->update([
-                'status' => 'dibatalkan',
-                'notes' => 'Dibatalkan otomatis: tim sudah diterima di topik lain.',
-                'decided_at' => now(),
-            ]);
-            TeamLecturer::updateOrCreate(
-                ['team_id' => $team->id, 'role' => 'pembimbing'],
-                ['lecturer_id' => $lecturer->id, 'source' => 'sistem', 'assigned_by' => null]
-            );
-            LecturerProfile::grant($lecturer->id, 'pembimbing');
-            $this->refreshFinalTopic($team);
-
-            if ($topic->remainingQuota() === 0) {
-                $topic->applications()->where('status', 'menunggu')->update([
-                    'status' => 'ditolak',
-                    'notes' => 'Kuota topik sudah penuh.',
-                    'decided_at' => now(),
-                ]);
+            if ($accept) {
+                $this->assignAcceptedTopic($application, $topic, $lecturer);
             }
         });
 
@@ -348,9 +358,35 @@ class TopicService
         SystemNotice::sendTo(
             $application->team->activeUsers,
             $accept ? 'Lamaran topik diterima' : 'Lamaran topik ditolak',
-            "“{$application->topic->title}”".($notes ? " — {$notes}" : ''),
+            "“{$application->topic->title}”".($notes ? " - {$notes}" : ''),
             route('mahasiswa.topic.index')
         );
+    }
+
+    /** Akibat lamaran diterima: lamaran lain tim dibatalkan, dosen menjadi pembimbing, topik final & kuota diperbarui. */
+    private function assignAcceptedTopic(TopicApplication $application, Topic $topic, User $lecturer): void
+    {
+        $team = $application->team;
+        // Satu topik dosen diterima → pengajuan tim lain yang masih menunggu otomatis dibatalkan.
+        $team->applications()->whereKeyNot($application->id)->where('status', 'menunggu')->update([
+            'status' => 'dibatalkan',
+            'notes' => 'Dibatalkan otomatis: tim sudah diterima di topik lain.',
+            'decided_at' => now(),
+        ]);
+        TeamLecturer::updateOrCreate(
+            ['team_id' => $team->id, 'role' => 'pembimbing'],
+            ['lecturer_id' => $lecturer->id, 'source' => 'sistem', 'assigned_by' => null]
+        );
+        LecturerProfile::grant($lecturer->id, 'pembimbing');
+        $this->refreshFinalTopic($team);
+
+        if ($topic->remainingQuota() === 0) {
+            $topic->applications()->where('status', 'menunggu')->update([
+                'status' => 'ditolak',
+                'notes' => 'Kuota topik sudah penuh.',
+                'decided_at' => now(),
+            ]);
+        }
     }
 
     /**

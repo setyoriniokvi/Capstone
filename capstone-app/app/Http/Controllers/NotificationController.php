@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Response;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /** F48 — notifikasi dalam aplikasi; daftarnya tampil di popover lonceng (components/notification-menu). */
 class NotificationController extends Controller

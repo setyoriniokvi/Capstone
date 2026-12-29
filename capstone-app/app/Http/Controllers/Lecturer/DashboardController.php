@@ -3,14 +3,13 @@
 namespace App\Http\Controllers\Lecturer;
 
 use App\Http\Controllers\Controller;
-use App\Models\Assessment;
 use App\Models\Logbook;
 use App\Models\Period;
 use App\Models\Team;
 use App\Models\TopicApplication;
 use App\Models\User;
 use App\Services\LoadBalanceService;
-use App\Services\ReminderService;
+use App\Services\Reminders\PendingWork;
 use App\Support\Todo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -19,14 +18,14 @@ use Illuminate\View\View;
 /** F44 — dashboard dosen: sambutan, ringkasan, To Do, timeline, dan pengingat penilaian (tim yang belum dinilai per bentuk penilaian). */
 class DashboardController extends Controller
 {
-    public function index(Request $request, ReminderService $reminders, LoadBalanceService $loads): View
+    public function index(Request $request, PendingWork $work, LoadBalanceService $loads): View
     {
         $user = $request->user();
-        $period = Period::active()?->load('milestones');
+        $period = Period::active()?->load('milestones', 'assessmentWindows');
 
         $teams = $period ? Team::handledBy($user, $period) : collect();
 
-        $pendingAssessments = $period ? $reminders->incompleteAssessments($period, $user->id)->where('done', false) : collect();
+        $pendingAssessments = $period ? $work->incompleteAssessments($period, $user->id)->where('done', false) : collect();
 
         // Pengingat penilaian: dikelompokkan per bentuk penilaian (urutan bentuk penilaian), tim urut nama.
         $order = array_flip(array_keys(config('capstone.components')));
@@ -36,10 +35,7 @@ class DashboardController extends Controller
         return view('dosen.dashboard', [
             'period' => $period,
             'reminderGroups' => $reminderGroups,
-            'windows' => $period ? $period->assessmentWindows()->get()->keyBy('component') : collect(),
-            // "Sebagian dinilai" bila sudah ada skor tersimpan
-            'partial' => Assessment::query()->where('assessor_id', $user->id)->where('status', 'draft')->has('scores')->get()
-                ->mapWithKeys(fn ($a) => ["{$a->team_id}:{$a->component}" => true]),
+            'windows' => $period?->assessmentWindows->keyBy('component') ?? collect(),
             'supervisedCount' => $teams->filter(fn ($t) => $t->lecturers->contains('role', 'pembimbing'))->count(),
             'examinedCount' => $teams->filter(fn ($t) => $t->lecturers->contains('role', 'penguji'))->count(),
             'counts' => [
@@ -49,6 +45,10 @@ class DashboardController extends Controller
             ],
             'minLogbooks' => Period::minLogbooks($period),
             'profile' => $user->lecturerProfile,
+            // Kuota di tab kartu sambutan hanya untuk peran dosen ini (pembimbing / penguji; belum keduanya → keduanya).
+            'roles' => $user->lecturerRoles() ?: ['pembimbing', 'penguji'],
+            // Akun hasil impor yang belum mengganti password default diingatkan di dashboard.
+            'usesDefaultPassword' => $user->usesDefaultPasswordCached(),
             // Kuota bimbingan/uji dari pengaturan admin (per dosen → kategori → global).
             'quota' => $period ? $loads->quotaFor($user, $period) : null,
             'todo' => $period ? $this->todo($user, $period, $pendingAssessments) : collect(),
@@ -62,7 +62,7 @@ class DashboardController extends Controller
     private function todo(User $user, Period $period, Collection $pendingAssessments): Collection
     {
         $todo = collect();
-        $windows = $period->assessmentWindows()->get()->keyBy('component');
+        $windows = $period->assessmentWindows->keyBy('component');
 
         foreach ($pendingAssessments as $row) {
             $window = $windows->get($row['component']);
@@ -70,7 +70,7 @@ class DashboardController extends Controller
                 continue;
             }
             $todo->push(Todo::item(
-                'Isi nilai '.config("capstone.components.{$row['component']}.label").' — '.$row['team']->name,
+                'Isi nilai '.config("capstone.components.{$row['component']}.label").' - '.$row['team']->name,
                 'Penilaian sebagai '.$row['role'].'.',
                 route('dosen.assessments.edit', [$row['team'], $row['component']]), 'warn', 'heroicon-o-pencil-square', $window->due_at,
             ));

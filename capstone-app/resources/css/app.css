@@ -1,3 +1,5 @@
+/* Inter (variabel: wght + opsz) disajikan dari aplikasi sendiri lewat Vite (berversi, cache panjang), bukan Google Fonts. */
+@import '@fontsource-variable/inter/opsz.css';
 @import './tokens.css';
 
 @tailwind base;
@@ -83,20 +85,43 @@
     width: 100%;
 }
 
-/* Sidebar desktop yang disembunyikan (body[data-sidebar], tombol menu di topbar) */
+/* Sidebar (tombol menu di topbar). body[data-sidebar]: "open" = tampil di semua ukuran layar, "collapsed" = tersembunyi
+   di semua ukuran layar, "auto" = belum dipilih (tampil hanya di layar >= 768px). Sidebar yang tampil mendorong konten
+   (padding kiri selebar sidebar), jadi halaman menyesuaikan sisa lebar layar; di layar sempit sidebar dipersempit. */
+:root {
+    --sidebar-w: min(13.5rem, 55vw);
+}
 @media (min-width: 768px) {
-    #sidebar {
-        transition: transform 200ms var(--ease-out), visibility 200ms;
+    :root {
+        --sidebar-w: 17rem;
     }
-    .shell-main {
-        transition: padding-left 200ms var(--ease-out);
+}
+#sidebar {
+    width: var(--sidebar-w);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 200ms var(--ease-out), visibility 200ms;
+}
+.shell-main {
+    transition: padding-left 200ms var(--ease-out);
+}
+body[data-sidebar='open'] #sidebar {
+    transform: none;
+    visibility: visible;
+}
+body[data-sidebar='open'] .shell-main {
+    padding-left: var(--sidebar-w);
+}
+body[data-sidebar='open'] .shell-mark {
+    display: none;
+}
+@media (min-width: 768px) {
+    body[data-sidebar='auto'] #sidebar {
+        transform: none;
+        visibility: visible;
     }
-    body[data-sidebar='collapsed'] #sidebar {
-        transform: translateX(-100%);
-        visibility: hidden;
-    }
-    body[data-sidebar='collapsed'] .shell-main {
-        padding-left: 0;
+    body[data-sidebar='auto'] .shell-main {
+        padding-left: var(--sidebar-w);
     }
     body[data-sidebar='collapsed'] .shell-mark {
         display: block;
@@ -156,6 +181,11 @@
     .input[aria-invalid='true'] {
         @apply border-bad-ink focus:border-bad-ink focus:ring-bad-ink;
     }
+    /* Mode baca saja (mis. Lihat Pengaturan Periode): isian di dalam <fieldset disabled> tetap terbaca jelas */
+    fieldset:disabled .input,
+    fieldset:disabled .checkbox {
+        @apply cursor-default bg-sunken text-ink;
+    }
     .checkbox {
         @apply h-5 w-5 rounded border-rule-strong text-brand focus:ring-brand;
     }
@@ -202,6 +232,41 @@
         @apply bg-sunken;
     }
 
+    /* Tabel penilaian dosen: pas selebar kartu (tanpa gulir samping, teks membungkus). Layar sempit (< 768px): tiap
+       baris menjadi kartu bertumpuk dengan label kolom (data-label) di atas isinya. */
+    .score-sheet {
+        @apply min-w-0 table-fixed;
+    }
+    .score-sheet td {
+        @apply break-words;
+    }
+    /* Dropdown baris tercentang selain yang paling atas: mati (mengikuti nilai baris teratas), tetap ikut terkirim. */
+    .score-sheet .score-mirror {
+        @apply pointer-events-none bg-sunken opacity-50;
+    }
+    @media (max-width: 767.98px) {
+        .score-sheet,
+        .score-sheet tbody,
+        .score-sheet tr,
+        .score-sheet td {
+            @apply block w-full;
+        }
+        .score-sheet colgroup,
+        .score-sheet thead {
+            @apply hidden;
+        }
+        .score-sheet tr {
+            @apply border-b border-rule px-4 py-3;
+        }
+        .score-sheet td {
+            @apply border-0 !px-0 py-1.5 !text-left;
+        }
+        .score-sheet td[data-label]::before {
+            content: attr(data-label);
+            @apply mb-0.5 block text-caption font-semibold text-muted;
+        }
+    }
+
     /* Kode (NIM, kode dosen) — tetap Inter, tidak terpotong ke baris baru.
        Angka proporsional agar tanda hubung pada "KP-SI-01" tidak renggang. */
     .code {
@@ -226,14 +291,169 @@
         overflow-wrap: anywhere;
     }
 
-    /* Latar foto halaman login + overlay gelap (satu elemen, tanpa blur/filter).
-       Gambar hanya diunduh saat elemen ini tampil (layar ≥ md). */
+    /* Foto kampus & bayangan gelap sebagai lapisan sendiri; bulatan hijau (.login-hero__orbs) berada di antara keduanya dan teks */
     .login-hero {
+        overflow: hidden;
         background-color: #0b1f14;
-        background-image: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.72) 35%, rgba(0, 0, 0, 0.45) 70%, rgba(0, 0, 0, 0.4) 100%),
-            url('../images/login-hero.jpg');
+    }
+    .login-hero__bg {
+        position: absolute;
+        inset: 0;
+        background-image: url('../images/login-hero.webp');
         background-size: cover;
         background-position: center top;
+    }
+    .login-hero__shade {
+        position: absolute;
+        inset: 0;
+        background-image: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.72) 35%, rgba(0, 0, 0, 0.45) 70%, rgba(0, 0, 0, 0.4) 100%);
+    }
+
+    /* Kredit tim di sisi bawah foto login: label "Dikembangkan oleh" dengan garis di sampingnya (sejajar tengah teks), lalu
+       foto bulat monokrom (latar putih keabuan) yang saling menumpuk, deretannya selebar 1/6 kolom foto. Tiap <li> hanya
+       slot persegi; .login-credit__card melayang di atasnya. Tertutup: hanya foto bulat. Disorot / difokus: maju (membesar
+       sedikit dari sisi kiri, menutup tepi foto di belakangnya) dan memanjang ke kanan (max-width) menjadi pil — foto tetap
+       di ujung kiri, bagian kanan transparan berisi nama lengkap & peran, masing-masing satu baris; foto lain diredupkan.
+       --hero: di atas foto gedung (desktop). --panel: versi terang di bawah form (layar sempit, kolom foto disembunyikan). */
+    .login-credits {
+        @apply relative;
+    }
+    .login-credits--hero {
+        @apply mx-12 pb-7 lg:mx-16;
+    }
+    .login-credits__label {
+        @apply flex items-center gap-3 text-sm text-white/75;
+    }
+    .login-credits__label::after {
+        content: '';
+        @apply h-px flex-1 bg-white/20;
+    }
+    .login-credits__list {
+        @apply mt-3 flex w-1/6 min-w-[8.5rem];
+    }
+    .login-credit {
+        @apply relative aspect-square min-w-0 flex-1 cursor-default rounded-full outline-none;
+        /* Slot persegi jadi container: ukuran teks pil mengikuti tinggi foto (cqw = cqh) agar selalu ada jarak atas-bawah */
+        container-type: inline-size;
+        transition: opacity var(--dur-fast) var(--ease-out);
+    }
+    .login-credits--hero .login-credits__list:has(.login-credit:hover, .login-credit:focus-visible) .login-credit:not(:hover, :focus-visible) {
+        opacity: 0.4;
+    }
+    /* --panel hanya memakai fokus: ketuk foto untuk membuka pil, ketuk di luar untuk menutup. :hover sengaja tidak dipakai
+       karena di layar sentuh menempel setelah diketuk, sehingga pil tidak mau menutup. */
+    .login-credits--panel .login-credits__list:has(.login-credit:focus) .login-credit:not(:focus) {
+        opacity: 0.4;
+    }
+    .login-credit + .login-credit {
+        margin-left: -0.7rem;
+    }
+    .login-credit__card {
+        @apply absolute inset-y-0 left-0 flex w-max max-w-full items-center overflow-hidden rounded-full border border-transparent;
+        transform-origin: left center;
+        transition: transform var(--dur-fast) var(--ease-out), max-width 260ms var(--ease-out), border-color var(--dur-fast) var(--ease-out),
+            background-color var(--dur-fast) var(--ease-out);
+    }
+    .login-credits--hero .login-credit:hover,
+    .login-credit:focus-visible,
+    .login-credits--panel .login-credit:focus {
+        @apply z-10;
+    }
+    .login-credits--hero .login-credit:hover .login-credit__card,
+    .login-credit:focus-visible .login-credit__card,
+    .login-credits--panel .login-credit:focus .login-credit__card {
+        @apply border-white/30 bg-white/10 pr-5 shadow-lg backdrop-blur-md;
+        max-width: 26rem;
+        transform: scale(1.1);
+    }
+    .login-credit__photo {
+        @apply aspect-square h-full w-auto shrink-0 rounded-full bg-[#ececec] object-cover;
+        /* Cincin gelap tipis agar foto yang bertumpuk tetap terpisah */
+        box-shadow: 0 0 0 2px rgba(8, 18, 12, 0.85);
+    }
+    /* Tertutup: teks transparan. shrink-0: kotak teks tidak boleh menyusut jadi nol, kalau menyusut tulisannya meluber
+       menimpa foto pada pil yang memanjang ke kiri. */
+    .login-credit__info {
+        @apply ml-3 flex shrink-0 flex-col justify-center gap-[3cqw] whitespace-nowrap opacity-0;
+        line-height: 1.15;
+        transition: opacity var(--dur-fast) var(--ease-out);
+    }
+    .login-credits--hero .login-credit:hover .login-credit__info,
+    .login-credit:focus-visible .login-credit__info,
+    .login-credits--panel .login-credit:focus .login-credit__info {
+        @apply opacity-100;
+    }
+    .login-credit__name {
+        @apply font-medium text-white;
+        font-size: clamp(0.6875rem, 26cqw, 0.8125rem);
+    }
+    .login-credit__role {
+        @apply text-white/70;
+        font-size: clamp(0.625rem, 21cqw, 0.75rem);
+    }
+    @media (max-height: 720px) {
+        .login-credits--hero {
+            @apply pb-5;
+        }
+        .login-credits__list {
+            @apply mt-2;
+        }
+    }
+
+    /* Versi terang di bawah form (layar sempit) */
+    /* flex-1 + justify-end: sisa ruang bawah sama besar dengan area ilustrasi di atas, kredit menempel di bawah */
+    .login-credits--panel {
+        @apply mx-auto mt-8 flex w-full max-w-[24rem] flex-1 flex-col justify-end;
+    }
+    /* Rata tengah: garis di kiri & kanan "Dikembangkan oleh", deretan foto di tengah */
+    .login-credits--panel .login-credits__label {
+        @apply text-muted;
+    }
+    .login-credits--panel .login-credits__label::before {
+        content: '';
+        @apply h-px flex-1 bg-rule;
+    }
+    .login-credits--panel .login-credits__label::after {
+        @apply bg-rule;
+    }
+    .login-credits--panel .login-credits__list {
+        @apply mx-auto w-[9.5rem] min-w-0;
+    }
+    /* Deretan di tengah layar sempit: dua foto kiri memanjang ke kanan, dua foto kanan memanjang ke kiri (foto tetap di
+       tempatnya, di ujung kanan pil) agar pil tidak terpotong tepi layar. Tanpa membesar agar tetap muat di HP 360px. */
+    .login-credits--panel .login-credit:nth-child(n + 3) .login-credit__card {
+        @apply left-auto right-0 flex-row-reverse;
+        transform-origin: right center;
+    }
+    .login-credits--panel .login-credit:nth-child(n + 3) .login-credit__info {
+        @apply ml-0 mr-3 text-right;
+    }
+    .login-credits--panel .login-credit__photo {
+        box-shadow: 0 0 0 2px var(--color-surface);
+    }
+    .login-credits--panel .login-credit:focus .login-credit__card {
+        @apply border-rule shadow-md;
+        background-color: color-mix(in srgb, var(--color-surface) 96%, transparent);
+        transform: none;
+    }
+    .login-credits--panel .login-credit:nth-child(n + 3):focus .login-credit__card {
+        @apply pl-5 pr-0;
+    }
+    .login-credits--panel .login-credit__name {
+        @apply text-ink;
+    }
+    .login-credits--panel .login-credit__role {
+        @apply text-muted;
+    }
+
+    /* Ilustrasi di atas logo — hanya di layar sempit (desktop memakainya di kolom foto) */
+    /* Area ilustrasi mengisi ruang di atas panel; gambar di tengahnya (antara tepi atas layar dan logo) */
+    .login-illustration-area {
+        @apply flex flex-1 items-center justify-center py-6;
+    }
+    .login-illustration {
+        @apply block aspect-square w-auto object-contain;
+        height: clamp(6rem, 26vh, 13rem);
     }
 
     /*
@@ -248,34 +468,23 @@
         min-height: 100dvh;
     }
     .login-main {
-        @apply flex items-center px-6 py-8 sm:px-10;
+        @apply flex flex-col justify-center px-6 py-8 sm:px-10;
     }
+    /* my-auto: panel di tengah, kredit (layar sempit) terdorong ke bawah */
     .login-panel {
-        @apply mx-auto w-full max-w-[24rem];
+        @apply mx-auto my-auto w-full max-w-[24rem];
     }
     .login-logos {
-        @apply flex items-center gap-4;
-    }
-    .login-logos img {
-        @apply h-10 w-auto;
+        @apply justify-center gap-4;
     }
     .login-title {
         @apply mt-8 text-h1;
-    }
-    .login-lede {
-        @apply mt-2 text-muted;
     }
     .login-form {
         @apply mt-6;
     }
     .login-form > * + * {
         @apply mt-4;
-    }
-    .login-demo {
-        @apply mt-8 border-t border-dashed border-rule-strong pt-5;
-    }
-    .login-demo-list {
-        @apply mt-2 space-y-1 text-sm;
     }
 
     /* Lembar dialog (modal di desktop, sheet dari bawah di layar sempit) */
@@ -296,14 +505,8 @@
     .login-main {
         @apply py-4;
     }
-    .login-logos img {
-        @apply h-8;
-    }
     .login-title {
         @apply mt-5 text-[1.625rem];
-    }
-    .login-lede {
-        @apply mt-1 text-sm;
     }
     .login-form {
         @apply mt-4;
@@ -314,22 +517,47 @@
     .login-form .field-label {
         @apply mb-1;
     }
-    .login-demo {
-        @apply mt-4 pt-3;
+    .login-illustration-area {
+        @apply py-4;
     }
-    .login-demo-list {
-        @apply mt-1 space-y-0;
+    .login-illustration {
+        height: clamp(5rem, 20vh, 9rem);
+    }
+    .login-credits--panel {
+        @apply mt-5;
     }
 }
 
-/* Layar sangat pendek (mis. iPhone SE 1): kalimat penjelasan disembunyikan agar form + pesan error tetap muat */
+/* Layar sangat pendek (mis. iPhone SE 1): ilustrasi disembunyikan agar form + pesan error tetap muat */
 @media (max-height: 600px) {
-    .login-lede {
+    .login-illustration {
         @apply hidden;
     }
+    .login-illustration-area {
+        @apply py-0;
+    }
 }
 
-/* HP landscape: judul + akun demo di kiri, form di kanan */
+/* Layar lebar: judul "Masuk ke Capstone" di tengah & lebih kecil */
+@media (min-width: 1024px) {
+    /* Judul lebih dekat ke form daripada ke logo */
+    .login-title {
+        @apply mt-10 text-center text-[1.375rem] font-bold leading-snug;
+    }
+    .login-form {
+        @apply mt-4;
+    }
+}
+@media (min-width: 1024px) and (max-height: 720px) {
+    .login-title {
+        @apply mt-7;
+    }
+    .login-form {
+        @apply mt-3;
+    }
+}
+
+/* HP landscape: judul di kiri, form di kanan */
 @media (orientation: landscape) and (max-height: 500px) and (min-width: 600px) and (max-width: 1023px) {
     .login-panel {
         @apply grid max-w-[46rem] grid-cols-2 items-center gap-x-10;
@@ -337,11 +565,11 @@
     .login-intro {
         @apply col-start-1 row-start-1;
     }
-    .login-demo {
-        @apply col-start-1 row-start-2 self-start;
-    }
     .login-form {
         @apply col-start-2 row-span-2 row-start-1 mt-0;
+    }
+    .login-credits--panel {
+        @apply hidden;
     }
 }
 
@@ -379,10 +607,23 @@
         max-height: calc(100vh - 7rem);
         max-height: calc(100dvh - 7rem);
     }
-    /* Kolom beku dimatikan ("Bekukan kolom indikator" tidak dicentang): semua kolom ikut digeser */
-    .data-table.no-freeze th,
-    .data-table.no-freeze td {
-        position: static;
+    /* Bekukan kolom (x-scroll-pager freeze="N", Alpine scrollPager.applyFreeze): kolom identitas tetap diam saat digeser */
+    .freeze-table {
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+    .freeze-cell {
+        position: sticky;
+        z-index: 1;
+        /* !important: aturan hover tabel ([&_tbody_tr:hover_td]:bg-transparent) tidak boleh membuat sel beku tembus pandang */
+        background-color: var(--freeze-bg, var(--color-surface)) !important;
+    }
+    /* Tabel dengan sorotan hover bawaan: sel beku ikut tersorot, tetap pekat */
+    .data-table:not([class*='hover_td']) tbody tr:hover td.freeze-cell {
+        background-color: var(--color-sunken) !important;
+    }
+    .freeze-edge {
+        box-shadow: inset -2px 0 0 var(--color-rule-strong);
     }
     .scroll-x-visible .data-table > thead {
         position: sticky;
@@ -415,7 +656,7 @@
 
 /*
  * Loading antar halaman (<x-page-loader />): lapisan penuh layar, muncul memudar saat diberi .is-active.
- * Logo FRI memantul seperti bola di atas bayangannya.
+ * Simbol Sicapsi (logo bulat, tanpa tulisan) memantul seperti bola di atas bayangannya.
  */
 @layer components {
     .page-loader {
@@ -441,9 +682,16 @@
         transform-origin: 50% 100%;
         animation: page-loader-bounce 0.9s infinite;
     }
+    .page-loader__text {
+        margin-top: 18px;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: var(--color-ink);
+    }
     .page-loader__shadow {
         margin-top: 10px;
-        width: 150px;
+        width: 64px;
         height: 10px;
         border-radius: 50%;
         background: radial-gradient(closest-side, rgb(0 0 0 / 0.28), transparent);
@@ -494,5 +742,150 @@
         transform: scaleX(0.5);
         opacity: 0.35;
         animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+    }
+}
+
+/*
+ * Halaman login: bulatan hijau melayang di atas foto, di bawah ilustrasi & teks (.login-hero__orbs).
+ * Bentuk: samar, inti sedikit lebih pekat dengan tepi yang memudar panjang (radial-gradient, tanpa filter blur), sebagian lebih samar agar berlapis.
+ * Ringan: hanya transform & opacity yang dianimasikan (dikerjakan GPU), tanpa JavaScript; diam bila pengguna memilih
+ * "kurangi gerakan". Kolom foto hanya tampil di layar ≥ md.
+ */
+.login-hero__orbs {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.login-hero__orbs span {
+    --orb: 0 168 80; /* hijau brand versi terang (#00A850) agar menyala di atas foto gelap */
+    position: absolute;
+    width: var(--s, 15rem);
+    height: var(--s, 15rem);
+    border-radius: 9999px;
+    background: radial-gradient(circle closest-side, rgb(var(--orb) / 0.88) 0%, rgb(var(--orb) / 0.72) 32%, rgb(var(--orb) / 0.32) 64%, rgb(var(--orb) / 0.08) 85%, rgb(var(--orb) / 0) 100%);
+    opacity: var(--o, 0.7);
+    will-change: transform, opacity;
+    animation: login-orb-a var(--d, 8s) ease-in-out var(--delay, 0s) infinite alternate;
+}
+.login-hero__orbs span:nth-child(even) { animation-name: login-orb-b; }
+.login-hero__orbs span:nth-child(3n) { --orb: 38 204 150; } /* hijau muda ilustrasi */
+.login-hero__orbs span:nth-child(1)  { --s: 16rem; left: -3rem;  top: 4%;   --d: 7s;   --delay: -1s; }
+.login-hero__orbs span:nth-child(2)  { --s: 14rem; left: 38%;    top: -3rem; --d: 6s;  --delay: -3s; --o: 0.72; }
+.login-hero__orbs span:nth-child(3)  { --s: 15rem; left: 42%;    top: 40%;  --d: 8s;   --delay: -2s; }
+.login-hero__orbs span:nth-child(4)  { --s: 17rem; right: -4rem; top: 30%;  --d: 9s;   --delay: -5s; --o: 0.48; }
+.login-hero__orbs span:nth-child(5)  { --s: 14rem; left: 60%;    top: 58%;  --d: 6.5s; --delay: -4s; }
+.login-hero__orbs span:nth-child(6)  { --s: 16rem; left: 4%;     bottom: -3rem; --d: 7.5s; --delay: -6s; --o: 0.56; }
+.login-hero__orbs span:nth-child(7)  { --s: 12.5rem;  left: 28%;    top: 18%;  --d: 5.5s; --delay: -2.5s; --o: 0.44; }
+.login-hero__orbs span:nth-child(8)  { --s: 15rem; left: 52%;    bottom: -4rem; --d: 8.5s; --delay: -7s; }
+.login-hero__orbs span:nth-child(9)  { --s: 12.5rem;  right: 8%;    top: 6%;   --d: 6s;   --delay: -1.5s; --o: 0.52; }
+.login-hero__orbs span:nth-child(10) { --s: 14rem; left: 18%;    top: 52%;  --d: 7s;   --delay: -3.5s; --o: 0.40; }
+@keyframes login-orb-a {
+    0%   { transform: translate3d(0, 0, 0) scale(1);         opacity: var(--o, 0.7); }
+    50%  { transform: translate3d(9rem, -6rem, 0) scale(1.1); opacity: calc(var(--o, 0.7) * 0.55); }
+    100% { transform: translate3d(-5rem, 7rem, 0) scale(0.9); opacity: var(--o, 0.7); }
+}
+@keyframes login-orb-b {
+    0%   { transform: translate3d(0, 0, 0) scale(1);           opacity: calc(var(--o, 0.7) * 0.6); }
+    50%  { transform: translate3d(-8rem, 6rem, 0) scale(0.92); opacity: var(--o, 0.7); }
+    100% { transform: translate3d(6rem, -5rem, 0) scale(1.08); opacity: calc(var(--o, 0.7) * 0.7); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .login-hero__orbs span { animation: none; }
+}
+
+/*
+ * Banner foto gedung kampus di dashboard (<x-layouts.app banner>): di belakang topbar dan bagian atas kartu sambutan.
+ * Foto dipusatkan ke deretan gedung, lalu memudar ke warna latar aplikasi di bawah. Topbar transparan di atasnya dan
+ * mendapat latar + garis bawah kembali setelah halaman digulir (.is-scrolled, Alpine "shell").
+ */
+.page-banner {
+    position: absolute;
+    inset: 0 0 auto 0;
+    /* Batas bawah foto ≈ setengah tinggi kartu sambutan: topbar 3,5rem + jarak atas main + ½ kartu */
+    height: 14.5rem;
+    overflow: hidden;
+    pointer-events: none;
+    background-image:
+        linear-gradient(to bottom, rgb(245 245 247 / 0) 75%, var(--color-paper) 100%),
+        url('../images/campus-banner.webp');
+    background-size: cover, cover;
+    background-position: center, center bottom;
+    background-repeat: no-repeat;
+}
+@media (min-width: 640px) {
+    /* Layar ≥ sm: foto selebar area konten, digeser sehingga puncak gedung tertinggi (logo Rektorat, 28,06% dari atas
+       foto) tepat sejajar dengan batas atas ikon topbar (1rem dari atas: topbar 3,5rem, ikon 1,5rem di tengah). */
+    .page-banner {
+        height: 14.25rem;
+        background-image: none;
+    }
+    .page-banner::before,
+    .page-banner::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+    }
+    .page-banner::before {
+        top: 1rem;
+        aspect-ratio: 2048 / 670;
+        background: url('../images/campus-banner.webp') center / 100% 100% no-repeat;
+        transform: translateY(-28.06%);
+    }
+    .page-banner::after {
+        inset: 0;
+        background: linear-gradient(to bottom, rgb(245 245 247 / 0) 75%, var(--color-paper) 100%);
+    }
+}
+.page-banner-header {
+    border-color: transparent;
+    background-color: transparent;
+    transition: background-color 160ms ease, border-color 160ms ease;
+}
+.page-banner-header.is-scrolled {
+    border-color: var(--color-rule);
+    background-color: var(--color-paper);
+}
+
+/*
+ * Halaman Registrasi akun & tim: foto gedung kampus dari puncak halaman (di belakang topbar ber-logo putih) sampai tepat
+ * setengah kartu Alur Registrasi Tim. Grid: kolom tengah selebar konten (max-w-3xl dikurangi padding); baris =
+ * topbar | judul | ½ kartu | ½ kartu (dua terakhir 1fr). Foto menempati baris 1–3 selebar layar; kartu baris 3–4.
+ * Foto digelapkan (seperti halaman login) agar logo putih, judul, dan teks topbar terbaca, lalu memudar ke latar di bawah.
+ */
+.register-hero {
+    display: grid;
+    grid-template-columns: minmax(1rem, 1fr) min(calc(100% - 2rem), 45rem) minmax(1rem, 1fr);
+    grid-template-rows: auto auto 1fr 1fr;
+}
+.register-hero__photo {
+    grid-column: 1 / -1;
+    grid-row: 1 / 4;
+    background-color: #0b1f14;
+    background-image:
+        linear-gradient(to bottom, rgb(4 18 11 / 0.72) 0%, rgb(4 18 11 / 0.5) 55%, rgb(4 18 11 / 0.35) 85%, rgb(4 18 11 / 0.2) 100%),
+        url('../images/campus-banner.webp');
+    background-size: cover, cover;
+    background-position: center, center 70%;
+    background-repeat: no-repeat;
+}
+.register-hero__bar {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    border-bottom: 1px solid rgb(255 255 255 / 0.14);
+}
+.register-hero__title {
+    grid-column: 2;
+    grid-row: 2;
+    padding: 2rem 0 1.25rem;
+}
+.register-hero__card {
+    grid-column: 2;
+    grid-row: 3 / 5;
+}
+@media (min-width: 640px) {
+    .register-hero__title {
+        padding-top: 2.5rem;
     }
 }

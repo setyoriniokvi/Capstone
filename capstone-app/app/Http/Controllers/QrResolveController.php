@@ -2,7 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Period;
+use App\Models\Team;
+use App\Models\User;
 use App\Services\QrService;
+use App\Support\PeriodContext;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -15,46 +19,52 @@ class QrResolveController extends Controller
 {
     public function __invoke(Request $request, string $token, QrService $qr): Response
     {
-        $user = $request->user();
         $result = $qr->resolve($token);
-
         if ($result['status'] !== 'ok') {
-            return response()->view('shared.qr-result', ['result' => $result], $result['status'] === 'unknown' ? 404 : 410);
+            return $this->result($result, $result['status'] === 'unknown' ? 404 : 410);
         }
 
+        $user = $request->user();
         $team = $result['team'];
-
         if ($user->isAdmin()) {
             return redirect()->route('admin.teams.show', $team);
         }
-
         if (! $user->isLecturer()) {
-            return response()->view('shared.qr-result', ['result' => [
-                'status' => 'forbidden', 'team' => $team,
-                'message' => 'QR Code ini hanya untuk penilaian oleh dosen pembimbing atau penguji.',
-            ]], 403);
+            return $this->message('forbidden', $team, 'QR Code ini hanya untuk penilaian oleh dosen pembimbing atau penguji.', 403);
         }
 
+        $this->openPeriodOf($team, $user);
         if (! $team->lecturerRole($user)) {
-            return response()->view('shared.qr-result', ['result' => [
-                'status' => 'forbidden', 'team' => $team,
-                'message' => 'Anda bukan pembimbing atau penguji tim ini, sehingga tidak dapat menilai.',
-            ]], 403);
+            return $this->message('forbidden', $team, 'Anda bukan pembimbing atau penguji tim ini, sehingga tidak dapat menilai.', 403);
         }
 
         $components = $qr->activeComponentsFor($team, $user);
 
-        if ($components->isEmpty()) {
-            return response()->view('shared.qr-result', ['result' => [
-                'status' => 'no_stage', 'team' => $team,
-                'message' => 'Tidak ada tahap penilaian aktif yang menjadi kewenangan Anda untuk tim ini saat ini.',
-            ]], 409);
-        }
+        return match ($components->count()) {
+            0 => $this->message('no_stage', $team, 'Tidak ada tahap penilaian aktif yang menjadi kewenangan Anda untuk tim ini saat ini.', 409),
+            1 => redirect()->route('dosen.assessments.edit', [$team, $components->first(), 'via' => 'qr']),
+            default => $this->result(['status' => 'choose', 'team' => $team, 'message' => ''], 200, ['components' => $components]),
+        };
+    }
 
-        if ($components->count() === 1) {
-            return redirect()->route('dosen.assessments.edit', [$team, $components->first(), 'via' => 'qr']);
+    /** Dosen di beberapa periode aktif: QR tim periode lain membuka periode tim tersebut. */
+    private function openPeriodOf(Team $team, User $lecturer): void
+    {
+        if ($team->period_id === Period::active()?->id) {
+            return;
         }
+        if ($period = PeriodContext::periodsFor($lecturer)->firstWhere('id', $team->period_id)) {
+            PeriodContext::choose($period);
+        }
+    }
 
-        return response()->view('shared.qr-result', ['result' => ['status' => 'choose', 'team' => $team, 'message' => ''], 'components' => $components]);
+    private function message(string $status, Team $team, string $message, int $code): Response
+    {
+        return $this->result(compact('status', 'team', 'message'), $code);
+    }
+
+    private function result(array $result, int $code, array $data = []): Response
+    {
+        return response()->view('shared.qr-result', ['result' => $result] + $data, $code);
     }
 }

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Milestone extends Model
 {
-    protected $fillable = ['period_id', 'name', 'description', 'kind', 'document_type', 'allowed_types', 'drive_folder_id', 'starts_at', 'due_at', 'sort_order'];
+    protected $fillable = ['period_id', 'name', 'description', 'kind', 'document_type', 'allowed_types', 'max_size_mb', 'drive_folder_id', 'starts_at', 'due_at', 'sort_order'];
 
     protected function casts(): array
     {
@@ -15,7 +15,19 @@ class Milestone extends Model
             'starts_at' => 'datetime',
             'due_at' => 'datetime',
             'allowed_types' => 'array',
+            'max_size_mb' => 'integer',
         ];
+    }
+
+    /** Pilihan batas ukuran file milestone dokumen (MB) di form milestone; bawaan 10 MB. */
+    public const SIZE_CHOICES = [5, 10, 20, 50];
+
+    public const DEFAULT_SIZE_MB = 10;
+
+    /** Batas ukuran file unggahan milestone dokumen ini (MB). */
+    public function maxSizeMb(): int
+    {
+        return (int) ($this->max_size_mb ?: self::DEFAULT_SIZE_MB);
     }
 
     /** Ekstensi yang diizinkan admin untuk milestone dokumen ini (bawaan: config upload.document_mimes). */

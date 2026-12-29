@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -48,6 +49,18 @@ class Team extends Model
             ->get()
             ->sortByDesc(fn (Team $t) => max((string) $t->updated_at, (string) $t->logbooks_max_updated_at, (string) $t->documents_max_updated_at))
             ->values();
+    }
+
+    /** Tim yang registrasinya diterima pada periode tersebut. */
+    public function scopeAcceptedIn(Builder $q, Period $period): Builder
+    {
+        return $q->where('period_id', $period->id)->where('status', 'diterima');
+    }
+
+    /** Nama berawalan "Tim" untuk kalimat, tanpa mengulangnya bila nama tim memang diawali "Tim". */
+    public static function withPrefix(string $name): string
+    {
+        return preg_match('/^tim\b/i', $name) ? $name : "Tim {$name}";
     }
 
     public function leader(): BelongsTo
@@ -126,6 +139,12 @@ class Team extends Model
         return $this->hasMany(Assessment::class);
     }
 
+    /** Penyesuaian Nilai dosen pembimbing per anggota (nilai akhir spesifik). */
+    public function scoreAdjustments(): HasMany
+    {
+        return $this->hasMany(ScoreAdjustment::class);
+    }
+
     public function peerReviews(): HasMany
     {
         return $this->hasMany(PeerReview::class);
@@ -144,6 +163,16 @@ class Team extends Model
     public function hasMember(User $user): bool
     {
         return $this->members()->where('user_id', $user->id)->where('invite_status', 'diterima')->exists();
+    }
+
+    /**
+     * Peminatan anggota yang sudah bergabung, tanpa duplikat (dasar plotting dosen sesuai peminatan).
+     *
+     * @return list<string>
+     */
+    public function memberSpecializations(): array
+    {
+        return $this->members->where('invite_status', 'diterima')->pluck('user.specialization')->filter()->unique()->values()->all();
     }
 
     public function lecturerRole(User $user): ?string

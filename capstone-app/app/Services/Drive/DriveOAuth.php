@@ -2,6 +2,7 @@
 
 namespace App\Services\Drive;
 
+use App\Models\IntegrationSetting;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -13,7 +14,8 @@ use Throwable;
 /**
  * F33–F41 — mode OAuth Google Drive (GOOGLE_DRIVE_AUTH=oauth): admin menghubungkan akun Google-nya sendiri
  * (persetujuan di halaman Google, aplikasi tidak pernah melihat password). Refresh token disimpan terenkripsi
- * (APP_KEY) di storage/app/private/google-drive-oauth.json — di luar git — lalu dipakai untuk meminta access token.
+ * (APP_KEY) di storage/app/private/google-drive-oauth.json — di luar git, satu akun untuk seluruh aplikasi — lalu
+ * dipakai untuk meminta access token.
  */
 class DriveOAuth
 {
@@ -30,10 +32,10 @@ class DriveOAuth
 
     private const CACHE_KEY = 'gdrive.oauth.access_token';
 
-    /** Client ID & secret OAuth sudah diisi di .env. */
+    /** Client ID & secret OAuth sudah diisi (kartu Koneksi Google Drive di menu Konfigurasi). */
     public function configured(): bool
     {
-        return filled(config('capstone.drive.oauth.client_id')) && filled(config('capstone.drive.oauth.client_secret'));
+        return filled(IntegrationSetting::driveClientId()) && filled(IntegrationSetting::driveClientSecret());
     }
 
     public function redirectUri(): string
@@ -45,7 +47,7 @@ class DriveOAuth
     public function authorizationUrl(string $state): string
     {
         return self::AUTH_URL.'?'.http_build_query([
-            'client_id' => config('capstone.drive.oauth.client_id'),
+            'client_id' => IntegrationSetting::driveClientId(),
             'redirect_uri' => $this->redirectUri(),
             'response_type' => 'code',
             'scope' => implode(' ', self::SCOPES),
@@ -61,8 +63,8 @@ class DriveOAuth
     {
         $json = Http::asForm()->post(self::TOKEN_URL, [
             'code' => $code,
-            'client_id' => config('capstone.drive.oauth.client_id'),
-            'client_secret' => config('capstone.drive.oauth.client_secret'),
+            'client_id' => IntegrationSetting::driveClientId(),
+            'client_secret' => IntegrationSetting::driveClientSecret(),
             'redirect_uri' => $this->redirectUri(),
             'grant_type' => 'authorization_code',
         ])->throw()->json();
@@ -81,12 +83,21 @@ class DriveOAuth
         return $email ?? 'akun Google';
     }
 
-    /** @return array{email: ?string, connected_at: ?Carbon}|null */
+    /**
+     * expired_at terisi bila Google menolak refresh token (invalid_grant: dicabut, password akun diganti, atau
+     * kedaluwarsa — aplikasi OAuth berstatus "Testing" di Google Cloud hanya memberi refresh token 7 hari).
+     *
+     * @return array{email: ?string, connected_at: ?Carbon, expired_at: ?Carbon}|null
+     */
     public function status(): ?array
     {
         $data = $this->read();
 
-        return $data ? ['email' => $data['email'] ?? null, 'connected_at' => isset($data['connected_at']) ? Carbon::parse($data['connected_at']) : null] : null;
+        return $data ? [
+            'email' => $data['email'] ?? null,
+            'connected_at' => isset($data['connected_at']) ? Carbon::parse($data['connected_at']) : null,
+            'expired_at' => isset($data['expired_at']) ? Carbon::parse($data['expired_at']) : null,
+        ] : null;
     }
 
     /** Access token dari refresh token (di-cache sampai mendekati kedaluwarsa). */
@@ -96,15 +107,21 @@ class DriveOAuth
             return $token;
         }
 
-        $refresh = $this->read()['refresh_token'] ?? throw new RuntimeException('Akun Google Drive belum dihubungkan. Hubungkan di menu Sinkronisasi Dokumen.');
+        $refresh = $this->read()['refresh_token'] ?? throw new RuntimeException('Akun Google Drive belum dihubungkan. Hubungkan di menu Konfigurasi.');
         $response = Http::asForm()->post(self::TOKEN_URL, [
             'refresh_token' => $refresh,
-            'client_id' => config('capstone.drive.oauth.client_id'),
-            'client_secret' => config('capstone.drive.oauth.client_secret'),
+            'client_id' => IntegrationSetting::driveClientId(),
+            'client_secret' => IntegrationSetting::driveClientSecret(),
             'grant_type' => 'refresh_token',
         ]);
         if ($response->json('error') === 'invalid_grant') {
-            throw new RuntimeException('Koneksi Google Drive kedaluwarsa atau dicabut. Hubungkan ulang akun di menu Sinkronisasi Dokumen.');
+            // Ditandai agar kartu Koneksi Google Drive menampilkan "kedaluwarsa" (bukan tetap tampak terhubung).
+            // Menghubungkan ulang menulis data baru tanpa tanda ini.
+            $data = $this->read() ?? [];
+            if (! isset($data['expired_at'])) {
+                $this->write($data + ['expired_at' => now()->toIso8601String()]);
+            }
+            throw new RuntimeException('Koneksi Google Drive kedaluwarsa atau dicabut. Hubungkan ulang akun di menu Konfigurasi.');
         }
 
         $json = $response->throw()->json();

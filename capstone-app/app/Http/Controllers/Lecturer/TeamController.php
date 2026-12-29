@@ -3,13 +3,12 @@
 namespace App\Http\Controllers\Lecturer;
 
 use App\Http\Controllers\Controller;
-use App\Models\Document;
 use App\Models\Period;
 use App\Models\Team;
-use App\Notifications\SystemNotice;
-use App\Services\ScoreCalculator;
-use Illuminate\Http\RedirectResponse;
+use App\Models\User;
+use App\Services\TeamProgress;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
@@ -18,6 +17,8 @@ use Illuminate\View\View;
  */
 class TeamController extends Controller
 {
+    public function __construct(private readonly TeamProgress $progress) {}
+
     /** Semua tim yang dibimbing/diuji dosen pada periode aktif ("Lihat semua" dari dashboard). */
     public function index(Request $request): View
     {
@@ -33,34 +34,13 @@ class TeamController extends Controller
      * Menu "Tim Bimbingan" (pembimbing) / "Tim Uji" (penguji): cari tim/anggota/topik + filter jenis topik.
      * ?tim={id} langsung membuka overlay detail tim tersebut (tautan notifikasi penugasan).
      */
-    public function byRole(Request $request, string $role, ScoreCalculator $calculator): View
+    public function byRole(Request $request, string $role): View
     {
         $period = Period::active();
         $q = trim((string) $request->query('q'));
         $jenis = in_array($request->query('jenis'), ['mandiri', 'dosen'], true) ? $request->query('jenis') : null;
 
-        $teams = $period ? Team::query()->where('period_id', $period->id)
-            ->whereHas('lecturers', fn ($l) => $l->where('lecturer_id', $request->user()->id)->where('role', $role))
-            ->when($jenis, fn ($t) => $t->whereHas('finalTopic', fn ($f) => $f->where('source', $jenis)))
-            ->when($q !== '', fn ($t) => $t->where(fn ($w) => $w->where('name', 'like', "%{$q}%")
-                ->orWhereHas('finalTopic', fn ($f) => $f->where('title', 'like', "%{$q}%"))
-                ->orWhereHas('members', fn ($m) => $m->where('invite_status', 'diterima')
-                    ->whereHas('user', fn ($u) => $u->where('name', 'like', "%{$q}%")->orWhere('nim', 'like', "%{$q}%")))))
-            ->with([
-                'finalTopic', 'members' => fn ($m) => $m->where('invite_status', 'diterima')->orderByDesc('is_leader')->with('user'),
-                'documents' => fn ($d) => $d->where('state', 'aktif')->with('currentVersion'),
-                'assessments.scores', 'peerReviews:id,team_id,reviewer_id,reviewee_id,aspect,score',
-            ])
-            ->withCount(['logbooks as approved_logbooks' => fn ($l) => $l->where('status', 'disetujui')])
-            ->orderBy('name')->get() : collect();
-        // Peer review: anggota dianggap sudah mengisi bila semua aspek untuk semua rekan satu timnya terisi.
-        $aspects = count(config('capstone.peer_aspects'));
-        $teams->each(function (Team $team) use ($calculator, $aspects) {
-            $team->setAttribute('assessment_summary', $calculator->componentSummary($team));
-            $expected = max(0, $team->members->count() - 1) * $aspects;
-            $filled = $team->peerReviews->groupBy('reviewer_id')->filter(fn ($rows) => $expected > 0 && $rows->count() >= $expected)->keys();
-            $team->setAttribute('peer_summary', ['done' => $filled->count(), 'total' => $team->members->count(), 'filled' => $filled]);
-        });
+        $teams = $this->teamsWithProgress($request->user(), $period, [$role]);
 
         return view('dosen.teams-by-role', [
             'role' => $role,
@@ -69,23 +49,68 @@ class TeamController extends Controller
             'q' => $q,
             'jenis' => $jenis,
             'openTeam' => (int) $request->query('tim'),
-            'docMilestones' => $period ? $period->milestones()->where('kind', 'dokumen')->orderBy('due_at')->get() : collect(),
+            'docMilestones' => $this->documentMilestones($period),
             'minLogbooks' => Period::minLogbooks($period),
         ]);
     }
 
-    /** F26 — status & feedback dosen atas dokumen milestone. */
-    public function feedback(Request $request, Document $document): RedirectResponse
+    /**
+     * Menu "Report": tim bimbingan & tim uji dosen beserta dokumen yang belum / sudah dikumpulkan (milestone Dokumen yang
+     * sudah dibuka), jumlah bimbingan dan peer review. Status = belum bila masih ada dokumen yang belum dikumpulkan.
+     */
+    public function report(Request $request): View
     {
-        abort_unless($document->team->lecturerRole($request->user()), 403);
-        $data = $request->validate([
-            'review_status' => ['required', 'in:ditinjau,revisi,disetujui'],
-            'feedback' => ['nullable', 'required_if:review_status,revisi', 'string', 'max:3000'],
-        ], ['feedback.required_if' => 'Tuliskan catatan revisi untuk mahasiswa.']);
+        $period = Period::active();
+        $milestones = $this->documentMilestones($period);
 
-        $document->update($data + ['feedback_by' => $request->user()->id, 'feedback_at' => now()]);
-        SystemNotice::sendTo([$document->owner], 'Feedback dokumen '.$document->typeLabel(), ucfirst($data['review_status']).($data['feedback'] ? ' — '.$data['feedback'] : ''), route('mahasiswa.documents.index'));
+        $rows = $this->teamsWithProgress($request->user(), $period, ['pembimbing', 'penguji'])->map(function (Team $team) use ($milestones, $request) {
+            $collected = $team->documents->pluck('milestone_id');
+            $roles = collect(['pembimbing', 'penguji'])->intersect($team->lecturers->where('lecturer_id', $request->user()->id)->pluck('role'))->values();
+            [$submitted, $missing] = $milestones->filter(fn ($m) => $collected->contains($m->id) || $m->starts_at->isPast())
+                ->partition(fn ($m) => $collected->contains($m->id));
 
-        return back()->with('status', 'Feedback dokumen disimpan.');
+            return [
+                'team' => $team,
+                'roles' => $roles,
+                'missing' => $missing->values(),
+                'submitted' => $submitted->values(),
+                'status' => match (true) {
+                    $missing->isNotEmpty() => 'belum',
+                    $submitted->isNotEmpty() => 'sudah',
+                    default => '',
+                },
+            ];
+        });
+
+        return view('dosen.report', ['rows' => $rows, 'docMilestones' => $milestones, 'minLogbooks' => Period::minLogbooks($period)]);
+    }
+
+    /**
+     * Tim dosen menurut perannya, lengkap dengan data kartu "Lihat detail" (dosen/_team-detail).
+     *
+     * @param  list<string>  $roles
+     * @return Collection<int, Team>
+     */
+    private function teamsWithProgress(User $lecturer, ?Period $period, array $roles): Collection
+    {
+        if (! $period) {
+            return collect();
+        }
+
+        $teams = Team::query()->where('period_id', $period->id)
+            ->whereHas('lecturers', fn ($q) => $q->where('lecturer_id', $lecturer->id)->whereIn('role', $roles))
+            // Cari & filter jenis topik berjalan di browser (Alpine "listFilter"): semua tim dikirim, ?q / ?jenis hanya isian awal
+            ->with(['lecturers', ...TeamProgress::relations()])
+            ->withCount(['logbooks as approved_logbooks' => fn ($q) => $q->where('status', 'disetujui')])
+            ->orderBy('name')->get();
+        $this->progress->attachSummaries($teams);
+
+        return $teams;
+    }
+
+    /** Milestone pengumpulan dokumen periode ini, urut deadline. */
+    private function documentMilestones(?Period $period): Collection
+    {
+        return $period ? $period->milestones()->where('kind', 'dokumen')->get() : collect();
     }
 }

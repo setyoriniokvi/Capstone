@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Student;
 
 use App\Models\Document;
-use App\Models\DocumentVersion;
 use App\Models\Milestone;
 use App\Models\Period;
 use App\Models\Team;
@@ -23,27 +22,25 @@ class DocumentController extends StudentController
     /** Pilihan rentang tampilan: semua milestone, atau deadline dalam 7 / 30 hari ke depan. */
     public const RANGES = ['semua' => 'Semua', '7' => '7 hari ke depan', '30' => '30 hari ke depan'];
 
-    public function index(Request $request, DocumentService $documents): View
+    public function index(Request $request): View
     {
         $period = $this->period();
         $team = $this->team();
         $range = array_key_exists((string) $request->query('rentang'), self::RANGES) ? (string) $request->query('rentang') : 'semua';
 
-        $milestones = $period->milestones()->where('kind', 'dokumen')->orderBy('due_at')->get()
-            ->when($range !== 'semua', fn ($c) => $c->filter(fn (Milestone $m) => $m->due_at->between(now(), now()->addDays((int) $range))))
-            ->values();
+        $milestones = $period->milestones()->where('kind', 'dokumen')->orderBy('due_at')->get(); // rentang deadline disaring di browser (data-filter-rentang); ?rentang hanya pilihan awal
 
         // Dokumen aktif tim per milestone (satu per milestone).
         $submissions = $team ? Document::query()->where('team_id', $team->id)->where('state', 'aktif')
-            ->with(['versions.uploader:id,name', 'feedbackBy:id,name'])->latest('updated_at')->get()->unique('milestone_id')->keyBy('milestone_id') : collect();
+            ->with('versions.uploader:id,name')->latest('updated_at')->get()->unique('milestone_id')->keyBy('milestone_id') : collect();
 
         return view('mahasiswa.documents', [
             'team' => $team,
             'range' => $range,
+            'ranges' => self::RANGES,
             'groups' => $milestones->groupBy(fn (Milestone $m) => $m->due_at->toDateString()),
             'submissions' => $submissions,
             'gate' => $this->gate($team),
-            'driveEnabled' => $documents->driveEnabled(),
             'approvedLogbooks' => $team?->approvedLogbookCount() ?? 0,
             'minLogbooks' => Period::minLogbooks($team?->period),
         ]);
@@ -63,16 +60,15 @@ class DocumentController extends StudentController
         }
 
         $request->validate([
-            'file' => ['required', 'file', 'mimes:'.implode(',', $milestone->uploadMimes()), 'max:'.config('capstone.upload.document_max_kb')],
+            'file' => ['required', 'file', 'mimes:'.implode(',', $milestone->uploadMimes()), 'max:'.($milestone->maxSizeMb() * 1024)],
             'idempotency_key' => ['required', 'uuid'],
         ], [
             'file.mimes' => 'Format file harus '.$milestone->fileTypesLabel().'.',
-            'file.max' => 'Ukuran file maksimal '.(config('capstone.upload.document_max_kb') / 1024).' MB.',
+            'file.max' => 'Ukuran file maksimal '.$milestone->maxSizeMb().' MB.',
         ]);
 
         $version = $documents->upload($team, $milestone, $request->user(), $request->file('file'), $request->input('idempotency_key'));
         $message = $version->revision_no > 1 ? 'File pengumpulan diperbarui.' : 'Dokumen tim dikumpulkan.';
-        $message .= $documents->driveEnabled() ? ' Sinkronisasi ke Google Drive berjalan di latar belakang.' : '';
 
         if ($request->expectsJson()) {
             session()->flash('status', $message);
@@ -81,20 +77,6 @@ class DocumentController extends StudentController
         }
 
         return back()->with('status', $message);
-    }
-
-    public function retry(Request $request, DocumentVersion $version, DocumentService $documents): RedirectResponse
-    {
-        $this->authorizeTeam($version->document);
-        $documents->retry($version);
-
-        return back()->with('status', 'Sinkronisasi dicoba ulang.');
-    }
-
-    /** Seluruh anggota tim boleh mengelola pengumpulan timnya. */
-    private function authorizeTeam(Document $document): void
-    {
-        abort_unless($document->team_id === $this->team()?->id, 403, 'Dokumen ini bukan milik tim Anda.');
     }
 
     /** PRD 8.2 — topik harus berstatus diterima sebelum unggah dokumen. */

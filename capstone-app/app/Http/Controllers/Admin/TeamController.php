@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RedirectsToTeamDetail;
 use App\Http\Controllers\Controller;
+use App\Http\Validation\TeamInput;
 use App\Models\ActivityLog;
 use App\Models\Period;
 use App\Models\Team;
@@ -11,13 +13,11 @@ use App\Notifications\SystemNotice;
 use App\Services\QrService;
 use App\Services\ScreeningService;
 use App\Services\TeamRegistration;
+use App\Support\MasterDataReturn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -27,6 +27,8 @@ use Illuminate\View\View;
  */
 class TeamController extends Controller
 {
+    use RedirectsToTeamDetail;
+
     /**
      * Daftar registrasi (tanpa draf — tim yang belum diajukan): kartu "Menunggu approval" lalu "Riwayat" keputusan
      * (diterima/ditolak, terbaru dulu, 3 per halaman). Cari & filter syarat screening (di browser) hanya untuk Menunggu approval.
@@ -40,22 +42,18 @@ class TeamController extends Controller
 
         // Cari & filter syarat tabel menunggu dilakukan di browser (semua tim menunggu dimuat sekaligus).
         $pending = $base()->where('status', 'menunggu')->orderBy('submitted_at')->get();
-        $decided = $base()->whereIn('status', ['diterima', 'ditolak'])
-            ->orderByDesc('reviewed_at')->orderByDesc('id')
-            ->paginate(3, ['*'], 'riwayat')->withQueryString();
 
         // Tim yang diminta lewat ?tim= tetapi tidak tampil di halaman/filter ini tetap dibuka detailnya.
         $openTeam = $request->integer('tim');
-        $extraTeam = $openTeam && ! $pending->contains('id', $openTeam) && ! $decided->getCollection()->contains('id', $openTeam)
-            ? Team::query()->with(['members' => fn ($m) => $m->orderByDesc('is_leader'), 'members.user'])->find($openTeam) : null;
+        $extraTeam = $openTeam && ! $pending->contains('id', $openTeam)
+            ? $base()->find($openTeam) : null;
 
         return view('admin.teams.index', [
             'pending' => $pending,
-            'decided' => $decided,
             'period' => $period,
             'openTeam' => $openTeam,
             'extraTeam' => $extraTeam,
-            'students' => $period ? $this->availableStudents($period) : collect(),
+            'students' => $period ? $registration->availableStudents($period) : collect(),
         ] + $registration->options($period));
     }
 
@@ -66,12 +64,12 @@ class TeamController extends Controller
     }
 
     /** Tambah tim manual oleh admin: semua isian wajib; masuk status menunggu validasi seperti tim hasil impor. */
-    public function store(Request $request, ScreeningService $screening): RedirectResponse
+    public function store(Request $request, ScreeningService $screening, TeamRegistration $registration): RedirectResponse
     {
         $period = Period::workspace() ?? abort(409, 'Buka dashboard periode terlebih dahulu.');
-        $data = $this->validateTeam($request, $period);
+        $data = TeamInput::validate($request, $period, $registration->selectableStudentIds($period));
 
-        $team = DB::transaction(function () use ($period, $data) {
+        $team = DB::transaction(function () use ($period, $data, $registration) {
             $team = Team::create([
                 'period_id' => $period->id,
                 'name' => $data['name'],
@@ -79,35 +77,35 @@ class TeamController extends Controller
                 'status' => 'menunggu',
                 'submitted_at' => now(),
             ]);
-            $this->syncMembers($team, $data['members']);
+            $registration->syncMembers($team, $data['members']);
 
             return $team;
         });
         $screening->apply($team);
         ActivityLog::record('admin_create_team', $team);
 
-        return redirect()->route('admin.teams.index', ['tim' => $team->id])->with('status', "Tim {$team->name} ditambahkan dan menunggu validasi.");
+        return MasterDataReturn::or($request, redirect()->route('admin.teams.index', ['tim' => $team->id]))->with('status', Team::withPrefix($team->name).' ditambahkan dan menunggu validasi.');
     }
 
     /**
      * Ubah tim yang sudah ada (nama, ketua, anggota) — termasuk tim yang sudah diterima; status registrasi tidak berubah.
      * Mahasiswa tidak dapat mengubah timnya sendiri. Tim ditolak sudah dibubarkan sehingga tidak dapat diubah.
      */
-    public function update(Request $request, Team $team, ScreeningService $screening): RedirectResponse
+    public function update(Request $request, Team $team, ScreeningService $screening, TeamRegistration $registration): RedirectResponse
     {
         if ($team->status === 'ditolak') {
             return back()->withErrors(['team' => 'Tim yang ditolak sudah dibubarkan dan tidak dapat diubah.']);
         }
-        $data = $this->validateTeam($request, $team->period, $team);
+        $data = TeamInput::validate($request, $team->period, $registration->selectableStudentIds($team->period, $team), $team);
 
-        DB::transaction(function () use ($team, $data) {
+        DB::transaction(function () use ($team, $data, $registration) {
             $team->update(['name' => $data['name'], 'leader_id' => $data['members'][0]]);
-            $this->syncMembers($team, $data['members']);
+            $registration->syncMembers($team, $data['members']);
         });
         $screening->apply($team->fresh());
         ActivityLog::record('admin_update_team', $team);
 
-        return redirect()->route('admin.teams.index', ['tim' => $team->id])->with('status', "Tim {$team->name} diperbarui.");
+        return MasterDataReturn::or($request, $this->returnToTeam($team))->with('status', Team::withPrefix($team->name).' diperbarui.');
     }
 
     /** Hapus tim beserta seluruh datanya (anggota, topik, dokumen, log bimbingan, nilai); akun mahasiswa tetap ada. */
@@ -120,50 +118,7 @@ class TeamController extends Controller
         });
         Storage::disk('local')->deleteDirectory("registrations/{$team->id}");
 
-        return redirect()->route('admin.teams.index')->with('status', "Tim {$name} dihapus.");
-    }
-
-    /**
-     * Isian tim admin: nama + mahasiswa (indeks 0 = ketua). Pilihan yang dikosongkan diabaikan; mahasiswa harus aktif dan
-     * belum bertim di periode ini (kecuali anggota tim yang sedang diubah).
-     *
-     * @return array{name: string, members: list<int>}
-     */
-    private function validateTeam(Request $request, Period $period, ?Team $team = null): array
-    {
-        ['min' => $min, 'max' => $max] = config('capstone.team_size');
-        $available = $this->availableStudents($period)->pluck('id')->merge($team?->members->pluck('user_id') ?? [])->all();
-        $request->merge(['members' => collect($request->input('members', []))->filter(fn ($id) => filled($id))->values()->all()]);
-
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'members' => ['required', 'array', "min:{$min}", "max:{$max}"],
-            'members.*' => ['required', 'integer', 'distinct', Rule::in($available)],
-        ], [
-            'members.required' => "Tim terdiri dari minimal {$min} mahasiswa (termasuk ketua).",
-            'members.min' => "Tim terdiri dari minimal {$min} mahasiswa (termasuk ketua).",
-            'members.*.distinct' => 'Mahasiswa yang sama dipilih lebih dari sekali.',
-            'members.*.in' => 'Mahasiswa sudah tergabung di tim lain pada periode ini atau tidak aktif.',
-        ]);
-        $taken = Team::query()->where('period_id', $period->id)->where('name', $data['name'])->where('status', '!=', 'ditolak')
-            ->when($team, fn ($q) => $q->whereKeyNot($team->id))->exists();
-        if ($taken) {
-            throw ValidationException::withMessages(['name' => 'Nama tim sudah dipakai pada periode ini.']);
-        }
-
-        return ['name' => $data['name'], 'members' => array_map('intval', $data['members'])];
-    }
-
-    /** Samakan anggota tim dengan daftar (indeks 0 = ketua); anggota yang dikeluarkan beserta lampirannya dihapus. */
-    private function syncMembers(Team $team, array $ids): void
-    {
-        $team->members()->whereNotIn('user_id', $ids)->get()->each(function ($member) {
-            Storage::disk('local')->delete(array_filter([$member->khs_path, $member->domicile_path]));
-            $member->delete();
-        });
-        foreach ($ids as $i => $id) {
-            $team->members()->updateOrCreate(['user_id' => $id], ['is_leader' => $i === 0, 'invite_status' => 'diterima', 'responded_at' => now()]);
-        }
+        return $this->returnToTeam(null)->with('status', Team::withPrefix($name).' dihapus.');
     }
 
     public function decide(Request $request, Team $team, QrService $qr, TeamRegistration $registration): RedirectResponse
@@ -203,7 +158,7 @@ class TeamController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
         ], ['teams.required' => 'Pilih minimal satu tim.']);
 
-        $teams = Team::query()->whereIn('id', $data['teams'])->where('status', 'menunggu')->orderBy('name')->get();
+        $teams = Team::query()->where('period_id', Period::workspace()?->id)->whereIn('id', $data['teams'])->where('status', 'menunggu')->orderBy('name')->get();
         if ($teams->isEmpty()) {
             return back()->withErrors(['team' => 'Tidak ada tim terpilih yang menunggu keputusan.']);
         }
@@ -255,7 +210,7 @@ class TeamController extends Controller
     private function mailSummary(array $mail): string
     {
         return "Email terkirim ke {$mail['sent']} anggota."
-            .($mail['failed'] ? " {$mail['failed']} email gagal dikirim — periksa pengaturan email (SMTP)." : '');
+            .($mail['failed'] ? " {$mail['failed']} email gagal dikirim - periksa pengaturan email (SMTP)." : '');
     }
 
     /** Kirim ulang tautan atur password untuk anggota tim diterima yang akunnya belum aktif (tautan kedaluwarsa/hilang). */
@@ -264,16 +219,7 @@ class TeamController extends Controller
         abort_unless($team->status === 'diterima', 409);
         $mail = $registration->resendActivation($team);
 
-        return redirect()->route('admin.teams.index', ['tim' => $team->id])
+        return $this->returnToTeam($team)
             ->with('status', $mail['sent'] + $mail['failed'] ? 'Tautan atur password: '.$this->mailSummary($mail) : 'Semua anggota sudah mengatur password.');
-    }
-
-    /** Mahasiswa aktif yang belum tergabung (undangan diterima) di tim mana pun pada periode ini. */
-    private function availableStudents(Period $period): Collection
-    {
-        return User::query()->students()->where('is_active', true)
-            ->whereDoesntHave('memberships', fn ($q) => $q->where('invite_status', 'diterima')
-                ->whereHas('team', fn ($t) => $t->where('period_id', $period->id)))
-            ->orderBy('name')->get(['id', 'name', 'nim']);
     }
 }

@@ -1,7 +1,8 @@
 {{-- Hasil screening terstruktur per syarat (tabel "Menunggu Approval" & modal Detail tim). Tiap syarat: ikon lulus/gagal
      + nama syarat, di bawahnya nilai setiap anggota berurutan (ketua paling kiri) dipisah "|":
      Jumlah anggota → nama · SKS lulus → SKS · tiap mata kuliah prasyarat → indeks nilai · Lampiran KHS → tombol KHS ·
-     daerah asal / peminatan → isian anggota. Nilai anggota yang tidak memenuhi berwarna merah.
+     daerah asal / peminatan → isian anggota. Nilai anggota yang tidak memenuhi berwarna merah; syarat yang belum terpenuhi
+     diberi latar merah muda agar langsung terlihat.
      Butuh $team (members.user dimuat; screening tersimpan). --}}
 @php
     $checks = collect($team->screening ?? [])->keyBy('key');
@@ -43,7 +44,7 @@
 @endphp
 <ul class="space-y-3 text-sm">
     @foreach ($rows as $row)
-        <li class="flex gap-2">
+        <li @class(['flex gap-2', '-mx-2.5 rounded-lg border border-bad-line bg-bad-tint px-2.5 py-2' => ! $row['check']['passed']])>
             @if ($row['check']['passed'])<x-heroicon-o-check-circle class="h-5 w-5 shrink-0 text-ok-ink" aria-label="Terpenuhi" />@else<x-heroicon-o-x-circle class="h-5 w-5 shrink-0 text-bad-ink" aria-label="Belum terpenuhi" />@endif
             <div class="min-w-0">
                 <p class="{{ $row['check']['passed'] ? 'text-ink' : 'font-medium text-bad-ink' }}">{{ $row['label'] }}</p>

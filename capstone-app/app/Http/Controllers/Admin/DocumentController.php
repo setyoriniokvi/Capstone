@@ -5,37 +5,27 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Document;
 use App\Models\DocumentVersion;
+use App\Models\Period;
 use App\Services\DocumentService;
-use App\Services\Drive\DriveOAuth;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
 
-/** F39 / F40 — pemantauan status sinkronisasi Google Drive. */
+/** Aksi pada tabel Sinkronisasi Google Drive (menu Log, tab Log Sinkronisasi Drive): unggah ulang dokumen terpilih & hapus permanen dokumen. */
 class DocumentController extends Controller
 {
-    public function index(Request $request, DocumentService $documents, DriveOAuth $oauth): View
+    /** Unggah ulang dokumen terpilih: hanya milik periode yang dibuka & berstatus gagal / menunggu; sisanya diabaikan. */
+    public function retryMany(Request $request, DocumentService $documents): RedirectResponse
     {
-        $versions = DocumentVersion::query()
-            ->with(['document.team', 'document.owner', 'document.milestone'])
-            ->when($request->filled('status'), fn ($q) => $q->where('sync_status', $request->string('status')))
-            ->latest('id')
-            ->paginate(30)->withQueryString();
+        $data = $request->validate(['version_ids' => ['required', 'array'], 'version_ids.*' => ['integer']], ['version_ids.required' => 'Pilih dokumen terlebih dahulu.']);
+        $versions = DocumentVersion::query()->whereKey($data['version_ids'])
+            ->whereHas('document.team', fn ($t) => $t->where('period_id', Period::workspace()?->id))
+            ->orderBy('id')->get()->filter->canRetrySync();
+        if ($versions->isEmpty()) {
+            return back()->withErrors(['sync' => 'Tidak ada dokumen berstatus Gagal atau Menunggu yang dipilih.']);
+        }
+        $versions->each(fn (DocumentVersion $version) => $documents->retry($version));
 
-        return view('admin.documents', [
-            'versions' => $versions,
-            'driveEnabled' => $documents->driveEnabled(),
-            'driveAuth' => config('capstone.drive.auth'),
-            'oauth' => $oauth,
-            'counts' => DocumentVersion::query()->selectRaw('sync_status, count(*) as total')->groupBy('sync_status')->pluck('total', 'sync_status'),
-        ]);
-    }
-
-    public function retry(DocumentVersion $version, DocumentService $documents): RedirectResponse
-    {
-        $documents->retry($version);
-
-        return back()->with('status', 'Sinkronisasi dijadwalkan ulang.');
+        return back()->with('status', $versions->count().' dokumen dijadwalkan untuk diunggah ulang.');
     }
 
     /** F38 — penghapusan permanen hanya oleh admin. */

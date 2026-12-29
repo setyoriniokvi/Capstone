@@ -18,6 +18,7 @@
         @csrf
         <input type="hidden" name="_method" :value="method" value="POST">
         <input type="hidden" name="_form_action" :value="action">
+        @if ($returnMasterData ?? false)<input type="hidden" name="_return" value="master-data">@endif
         <input type="hidden" name="_form_editing" :value="editingFlag">
         <div class="grid gap-4 sm:grid-cols-2">
             <x-field label="Topik" name="title" required class="sm:col-span-2">

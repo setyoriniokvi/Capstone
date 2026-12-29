@@ -10,9 +10,13 @@ use App\Models\AssessmentWindow;
 use App\Models\OralRubricLevel;
 use App\Models\Period;
 use App\Models\Team;
-use App\Services\ReminderService;
+use App\Models\User;
+use App\Services\AssessmentRecorder;
+use App\Services\RecapExporter;
+use App\Services\Reminders\PendingWork;
 use App\Services\ScoreCalculator;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -24,153 +28,182 @@ use Illuminate\View\View;
 /**
  * F47 / F58 / F59 / F60 — penilaian berbasis rubrik oleh pembimbing & penguji. Formulir berupa tabel rubrik (master data
  * penilaian admin, seperti Rubrik Dokumen): dosen mencentang indikator — satu per satu, beberapa, atau satu CLO sekaligus —
- * lalu memilih skor (dan pemahaman lisan) dan "Simpan penilaian" (scores), atau "Hapus pilihan" (destroyScores) untuk
- * mengosongkan skornya. Skor langsung tersimpan (real time) dan status ikut dihitung ulang: lengkap ("final") bila
- * semua indikator sudah dinilai — masuk rekap & terlihat mahasiswa — selain itu sebagian ("draft"). Feedback lewat update().
+ * lalu memilih skor (dan pemahaman lisan) dan "Simpan Draft" atau "Simpan Final" (scores), atau "Hapus pilihan"
+ * (destroyScores) untuk mengosongkan skornya. Draft = belum dinilai (belum masuk rekap, tidak terlihat mahasiswa, tetap
+ * kena reminder). Simpan Final hanya bila semua indikator sudah dinilai → status "final": sudah dinilai, masuk rekap &
+ * terlihat mahasiswa. Mengubah / menghapus skor lewat Simpan Draft atau Hapus pilihan mengembalikannya ke draft.
+ * Feedback lewat update(). Penyimpanan skor ada di AssessmentRecorder.
  */
 class AssessmentController extends Controller
 {
-    public function index(Request $request, ReminderService $reminders): View
+    public function __construct(
+        private readonly ScoreCalculator $calculator,
+        private readonly AssessmentRecorder $recorder,
+    ) {}
+
+    public function index(Request $request, PendingWork $work, RecapExporter $exporter): View
     {
         $period = Period::active();
-        $rows = $period ? $reminders->incompleteAssessments($period, $request->user()->id) : collect();
+        $rows = $period ? $work->incompleteAssessments($period, $request->user()->id) : collect();
         // Info tim di tiap baris: anggota & jenis topik final
         EloquentCollection::make($rows->pluck('team')->unique('id')->values())->load(['members.user', 'finalTopic']);
-        // "Sebagian dinilai" hanya bila sudah ada skor tersimpan; draf tanpa skor (mis. hanya feedback) = belum dinilai.
-        $drafts = Assessment::query()->where('assessor_id', $request->user()->id)->where('status', 'draft')->has('scores')->get()
-            ->mapWithKeys(fn ($a) => ["{$a->team_id}:{$a->component}" => true]);
 
         // Tab = bentuk penilaian yang menjadi wewenang dosen (urutan bentuk penilaian); ?komponen= memilih tab, bawaan tab pertama.
-        $components = collect(array_keys(config('capstone.components')))->intersect($rows->pluck('component'))->values();
+        // Hanya bentuk penilaian yang dinilai peran dosen ini (pembimbing saja → tanpa penilaian penguji, dan sebaliknya).
+        $roles = $request->user()->lecturerRoles();
+        $components = collect(array_keys(config('capstone.components')))->intersect($rows->pluck('component'))
+            ->filter(fn ($c) => array_intersect(AssessmentComponent::rolesOf($c), $roles) !== [])->values();
         $active = $components->contains($request->query('komponen')) ? $request->query('komponen') : $components->first();
+        $activeRows = $rows->where('component', $active);
 
         return view('dosen.assessments.index', [
+            'scores' => $active ? $this->finalScores($request->user(), $active, $activeRows->pluck('team.id')) : collect(),
             'components' => $components,
             'active' => $active,
             // Sisa tim yang belum lengkap dinilai per bentuk penilaian (angka di tab)
             'pendingCounts' => $rows->where('done', false)->countBy('component'),
             // Tim pada tab aktif: belum lengkap dulu, lalu urut nama
-            'rows' => $rows->where('component', $active)->sortBy(fn ($r) => [$r['done'], mb_strtolower($r['team']->name)])->values(),
-            'drafts' => $drafts,
+            'rows' => $activeRows->sortBy(fn ($r) => [$r['done'], mb_strtolower($r['team']->name)])->values(),
             'window' => $period && $active ? $period->assessmentWindows()->where('component', $active)->first() : null,
+            // Popup Ekspor iGadis: kelas mahasiswa tim diterima periode aktif
+            'igadisClasses' => $exporter->classes($period),
         ]);
     }
 
-    public function edit(Request $request, Team $team, string $component, ScoreCalculator $calculator): View
+    /**
+     * Kolom Nilai: nilai penilaian final dosen ini per tim pada skala 0–100 (Σ nilai indikator ÷ total bobot bentuk
+     * penilaian × 100), sama dengan tampilan mahasiswa dan kolom Rekap Penilaian / iGadis.
+     *
+     * @return Collection<int, float> id tim => nilai
+     */
+    private function finalScores(User $assessor, string $component, Collection $teamIds): Collection
+    {
+        $max = $this->calculator->maxPoints($component);
+
+        return Assessment::query()->with('scores')->where('component', $component)->where('assessor_id', $assessor->id)
+            ->where('status', 'final')->whereIn('team_id', $teamIds)->get()
+            ->mapWithKeys(fn (Assessment $a) => [$a->team_id => $max > 0
+                ? round(round($this->calculator->assessmentPoints($a), 2) / $max * 100, 2) : 0.0]);
+    }
+
+    public function edit(Request $request, Team $team, string $component): View
     {
         $role = $this->authorizeComponent($request, $team, $component);
-        $assessment = Assessment::query()->with('scores')->where('team_id', $team->id)->where('component', $component)->where('assessor_id', $request->user()->id)->first();
-        $indicators = $calculator->indicatorsFor($component)->load('rubric');
+        $assessment = $this->recorder->find($team, $component, $request->user());
 
         return view('dosen.assessments.form', [
             'team' => $team->load('members.user', 'finalTopic'),
             'componentKey' => $component,
             'label' => config("capstone.components.{$component}.label"),
             'role' => $role,
-            'indicators' => $indicators,
+            'indicators' => $this->calculator->indicatorsFor($component)->load('rubric'),
             'oralLevels' => OralRubricLevel::query()->orderBy('level')->get(),
             'assessment' => $assessment,
             'scores' => $assessment?->scores->keyBy('indicator_id') ?? collect(),
-            'window' => AssessmentWindow::query()->where('period_id', $team->period_id)->where('component', $component)->first(),
+            'window' => $this->window($team, $component),
             'viaQr' => $request->input('via') === 'qr',
-            'calculator' => $calculator,
-            'scoreLevels' => config('capstone.score_levels'),
+            'calculator' => $this->calculator,
         ]);
     }
 
-    /** Simpan penilaian: satu skor (dan level pemahaman lisan) untuk semua indikator yang dicentang. */
-    public function scores(Request $request, Team $team, string $component, ScoreCalculator $calculator): RedirectResponse
+    /**
+     * Simpan Draft / Simpan Final dari tabel penilaian: interval (0 … interval maksimum indikator = banyaknya poin
+     * rubrik) dan, untuk indikator berskema lisan, level pemahaman lisan per baris — scores[indicator_id][score|oral_level].
+     * Interval kosong = skor indikator itu dikosongkan. Simpan Final ditolak bila masih ada indikator yang belum dinilai.
+     * Simpan otomatis dari browser (autosave) ditangani autosave().
+     */
+    public function scores(Request $request, Team $team, string $component): RedirectResponse|JsonResponse
     {
         $role = $this->authorizeComponent($request, $team, $component);
-        $indicators = $calculator->indicatorsFor($component);
-        $data = $request->validate([
-            'indicator_ids' => ['required', 'array', 'min:1'],
-            'indicator_ids.*' => ['integer', 'distinct', Rule::in($indicators->pluck('id')->all())],
-            'score' => ['required', 'integer', 'between:0,5'],
-            'oral_level' => ['nullable', 'integer', 'exists:oral_rubric_levels,level'],
-        ], [
-            'indicator_ids.required' => 'Centang indikator yang akan dinilai.',
-            'score.required' => 'Pilih skor.',
-        ]);
-
-        $selected = $indicators->whereIn('id', $data['indicator_ids']);
-        if (empty($data['oral_level']) && $selected->contains(fn ($i) => $i->usesOralFactor())) {
-            throw ValidationException::withMessages(['oral_level' => 'Pilih pemahaman lisan — ada indikator berskema lisan yang dicentang.']);
+        $indicators = $this->calculator->indicatorsFor($component)->keyBy('id');
+        ['rows' => $rows, 'errors' => $errors] = $this->recorder->parseScores((array) $request->input('scores', []), $component, $indicators);
+        if ($request->boolean('autosave')) {
+            return $this->autosave($request, $team, $component, $role, $rows, $indicators);
         }
-        $factor = empty($data['oral_level']) ? 1.0 : (float) OralRubricLevel::query()->where('level', $data['oral_level'])->value('factor');
 
-        DB::transaction(function () use ($team, $component, $role, $request, $selected, $data, $factor, $indicators) {
-            $assessment = Assessment::query()->firstOrCreate(
-                ['team_id' => $team->id, 'component' => $component, 'assessor_id' => $request->user()->id],
-                ['assessor_role' => $role, 'status' => 'draft', 'channel' => $request->input('via') === 'qr' ? 'qr' : 'web']
-            );
-            foreach ($selected as $indicator) {
-                $oral = $indicator->usesOralFactor() ? (int) $data['oral_level'] : null;
-                $assessment->scores()->updateOrCreate(['indicator_id' => $indicator->id], [
-                    'score' => (int) $data['score'],
-                    'oral_level' => $oral,
-                    'factor' => $oral ? $factor : 1,
-                ]);
-            }
-            $this->syncStatus($assessment, $indicators);
-        });
+        $final = $request->input('mode') === 'final';
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+        if (! $final && $rows === []) {
+            throw ValidationException::withMessages(['scores' => 'Isi interval minimal satu indikator.']);
+        }
+        // Satu transaksi: Simpan Final yang ditolak tidak meninggalkan draft baru
+        DB::transaction(fn () => $this->recorder->saveScores(
+            $this->recorder->findOrCreate($team, $component, $request->user(), $role, $this->channel($request)), $rows, $indicators, $final));
 
-        ActivityLog::record('score_indicators', $team, ['component' => $component, 'indicators' => $selected->pluck('code')->all(), 'score' => (int) $data['score']]);
+        $filled = array_filter($rows);
+        ActivityLog::record($final ? 'finalize_assessment' : 'score_indicators', $team, ['component' => $component,
+            'scores' => collect($filled)->mapWithKeys(fn ($v, $id) => [$indicators[$id]->code => $v['score']])->all()]);
 
-        return back()->with('status', $selected->count().' indikator dinilai skor '.$data['score'].'.');
+        return back()->with('status', ($filled ? count($filled).' indikator tersimpan. ' : '').($final
+            ? 'Penilaian disimpan final: sudah dinilai dan terlihat oleh mahasiswa.'
+            : 'Disimpan sebagai draft: belum dinilai sampai Submit Final.'));
     }
 
-    /** Hapus pilihan: kosongkan skor indikator yang dicentang; status dihitung ulang (tidak lengkap lagi → sebagian). */
-    public function destroyScores(Request $request, Team $team, string $component, ScoreCalculator $calculator): RedirectResponse
+    /**
+     * Simpan otomatis setiap kali interval / lisan diubah: selalu draft. Baris yang belum lengkap (mis. interval sudah
+     * dipilih tetapi pemahaman lisan belum) dilewati tanpa galat; jawaban berupa JSON.
+     */
+    private function autosave(Request $request, Team $team, string $component, string $role, array $rows, Collection $indicators): JsonResponse
+    {
+        $existing = $this->recorder->find($team, $component, $request->user());
+        if (! $existing && array_filter($rows) === []) {
+            // Belum ada penilaian dan belum ada interval terisi: tidak perlu membuat draft kosong
+            return response()->json(['status' => 'none', 'scored' => [], 'total' => $indicators->count(), 'saved_at' => null]);
+        }
+        $wasFinal = $existing?->status === 'final';
+        $assessment = $existing ?? $this->recorder->findOrCreate($team, $component, $request->user(), $role, $this->channel($request));
+        $this->recorder->saveScores($assessment, $rows, $indicators, false);
+
+        return response()->json([
+            'status' => $assessment->status,
+            'was_final' => $wasFinal,
+            'scored' => $assessment->scores()->pluck('indicator_id'),
+            'total' => $indicators->count(),
+            'saved_at' => now()->format('H:i'),
+        ]);
+    }
+
+    /** Hapus pilihan: kosongkan skor indikator yang dicentang; penilaian kembali menjadi draft (belum dinilai). */
+    public function destroyScores(Request $request, Team $team, string $component): RedirectResponse
     {
         $this->authorizeComponent($request, $team, $component);
-        $indicators = $calculator->indicatorsFor($component);
+        $indicators = $this->calculator->indicatorsFor($component);
         $data = $request->validate([
             'indicator_ids' => ['required', 'array', 'min:1'],
             'indicator_ids.*' => ['integer', 'distinct', Rule::in($indicators->pluck('id')->all())],
         ], ['indicator_ids.required' => 'Centang indikator yang skornya akan dihapus.']);
 
-        $assessment = Assessment::query()->where('team_id', $team->id)->where('component', $component)->where('assessor_id', $request->user()->id)->first();
-        $deleted = 0;
-        if ($assessment) {
-            DB::transaction(function () use ($assessment, $data, $indicators, &$deleted) {
-                $deleted = $assessment->scores()->whereIn('indicator_id', $data['indicator_ids'])->delete();
-                $this->syncStatus($assessment, $indicators);
-            });
-        }
+        $assessment = $this->recorder->find($team, $component, $request->user());
+        $deleted = $assessment ? $this->recorder->clearScores($assessment, $data['indicator_ids']) : 0;
         ActivityLog::record('unscore_indicators', $team, ['component' => $component, 'indicators' => $indicators->whereIn('id', $data['indicator_ids'])->pluck('code')->all()]);
 
         return back()->with('status', $deleted ? "Skor {$deleted} indikator dihapus." : 'Indikator yang dipilih belum memiliki skor.');
     }
 
     /** Simpan feedback untuk tim (opsional); status penilaian tidak berubah. */
-    public function update(Request $request, Team $team, string $component, ScoreCalculator $calculator): RedirectResponse
+    public function update(Request $request, Team $team, string $component): RedirectResponse
     {
         $role = $this->authorizeComponent($request, $team, $component);
         $data = $request->validate(['feedback' => ['nullable', 'string', 'max:5000']]);
 
-        $assessment = Assessment::query()->firstOrCreate(
-            ['team_id' => $team->id, 'component' => $component, 'assessor_id' => $request->user()->id],
-            ['assessor_role' => $role, 'status' => 'draft', 'channel' => $request->input('via') === 'qr' ? 'qr' : 'web']
-        );
-        $assessment->update(['feedback' => $data['feedback'] ?? null]);
+        $this->recorder->findOrCreate($team, $component, $request->user(), $role, $this->channel($request))
+            ->update(['feedback' => $data['feedback'] ?? null]);
         ActivityLog::record('feedback_assessment', $team, ['component' => $component]);
 
         return back()->with('status', 'Feedback disimpan.');
     }
 
-    /**
-     * Status mengikuti skor secara real time: lengkap (status "final", masuk rekap & terlihat mahasiswa) bila semua
-     * indikator bentuk penilaian ini sudah dinilai, selain itu "draft" (sebagian dinilai).
-     */
-    private function syncStatus(Assessment $assessment, Collection $indicators): void
+    /** Penilaian dibuka dari QR tim atau dari menu. */
+    private function channel(Request $request): string
     {
-        $scored = $assessment->scores()->pluck('indicator_id');
-        $complete = $indicators->every(fn ($i) => $scored->contains($i->id));
-        $assessment->update([
-            'status' => $complete ? 'final' : 'draft',
-            'submitted_at' => $complete ? ($assessment->submitted_at ?? now()) : null,
-        ]);
+        return $request->input('via') === 'qr' ? 'qr' : 'web';
+    }
+
+    private function window(Team $team, string $component): ?AssessmentWindow
+    {
+        return AssessmentWindow::query()->where('period_id', $team->period_id)->where('component', $component)->first();
     }
 
     /** F59 — dosen hanya menilai tim & tahap yang menjadi kewenangannya. */
@@ -180,16 +213,16 @@ class AssessmentController extends Controller
         $role = $team->lecturerRole($request->user());
         abort_unless($role && in_array($role, AssessmentComponent::rolesOf($component), true), 403, 'Komponen ini bukan kewenangan Anda untuk tim tersebut.');
 
-        $window = AssessmentWindow::query()->where('period_id', $team->period_id)->where('component', $component)->first();
-        if ($window && ! $window->isOpen() && ! $request->isMethod('get')) {
-            throw ValidationException::withMessages(['window' => 'Jendela penilaian '.$window->label().' '.(now()->lt($window->opens_at) ? 'belum dibuka.' : 'sudah ditutup.')]);
+        // Jadwal penilaian hanya pengingat: setelah tenggat tetap dapat dinilai; sebelum dibuka belum dapat diisi.
+        if (! $request->isMethod('get')) {
+            $window = $this->window($team, $component);
+            if ($window && ! $window->isOpen()) {
+                throw ValidationException::withMessages(['window' => 'Jendela penilaian '.$window->label().' belum dibuka.']);
+            }
         }
 
-        // PRD 8.2 — sidang (presentasi akhir) terbuka setelah minimal log disetujui (aturan tambahan periode).
-        $minLogbooks = Period::minLogbooks($team->period);
-        if (str_starts_with($component, 'sidang') && ! $request->isMethod('get') && $team->approvedLogbookCount() < $minLogbooks) {
-            throw ValidationException::withMessages(['gate' => 'Minimal '.$minLogbooks.' logbook harus disetujui sebelum presentasi akhir.']);
-        }
+        // Minimal log bimbingan tidak mengunci penilaian sidang; syarat itu hanya untuk pengumpulan Laporan Akhir &
+        // Materi Presentasi (Milestone::LOGBOOK_GATED_TYPES).
 
         return $role;
     }

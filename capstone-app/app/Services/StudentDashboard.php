@@ -49,7 +49,7 @@ class StudentDashboard
             'documentSummary' => $this->documentSummary($documents),
             'uploadBlocker' => $uploadBlocker,
             'logbook' => $logbook,
-            'recentLogbooks' => $team ? $team->logbooks()->reorder()->latest('session_no')->limit(3)->get(['id', 'team_id', 'session_no', 'session_date', 'activity', 'status']) : collect(),
+            'recentLogbooks' => $team ? $team->logbooks()->reorder()->latest('session_no')->get(['id', 'team_id', 'session_no', 'session_date', 'activity', 'status']) : collect(),
             'actions' => $this->actions($period, $team, $eligibility, $documents, $logbook),
             'waiting' => $this->waiting($team),
             'deadline' => $this->deadline($period, $team),
@@ -62,7 +62,7 @@ class StudentDashboard
     {
         return array_values(array_filter([
             $team?->status === 'menunggu' ? 'Registrasi tim sedang ditinjau admin.' : null,
-            $team?->status === 'diterima' && ! $team->final_topic_id && ($team->independentTopic?->status === 'menunggu' || $team->applications->isNotEmpty())
+            $team?->status === 'diterima' && ! $team->final_topic_id && $this->topicPending($team)
                 ? 'Pengajuan topik tim sedang menunggu keputusan.' : null,
         ]));
     }
@@ -223,70 +223,98 @@ class StudentDashboard
      */
     private function actions(Period $period, ?Team $team, array $eligibility, Collection $documents, ?array $logbook): Collection
     {
-        $actions = collect();
-        $failed = collect($eligibility)->where('passed', false);
+        return collect($team
+            ? [$this->registrationAction($period, $team), $this->topicAction($period, $team), ...$this->documentActions($documents), $this->logbookAction($logbook)]
+            : [$this->joinTeamAction($period, $eligibility)]
+        )->filter()->values();
+    }
 
-        if (! $team) {
-            if ($failed->isNotEmpty()) {
-                // Rincian per syarat ada di halaman Tim Saya; tindakan cukup merangkum.
-                $actions->push($this->action(
-                    'Prasyarat Capstone belum terpenuhi',
-                    $failed->count().' syarat belum terpenuhi — tim belum dapat didaftarkan. Rincian ada di halaman Tim Saya.',
-                    route('mahasiswa.team.show'), 'bad',
-                ));
-            }
-
-            $registration = $period->milestoneOfKind('registrasi_tim');
-            if ($failed->isEmpty() && (! $registration || ! $registration->isPast())) {
-                $actions->push($this->action(
-                    'Bentuk tim Capstone',
-                    'Daftarkan tim beserta anggotanya di halaman Tim Saya, atau tunggu didaftarkan oleh ketua tim lain.',
-                    route('mahasiswa.team.show'), 'neutral', $registration?->due_at,
-                ));
-            }
-
-            return $actions;
+    /** Belum bertim: penuhi prasyarat dulu, atau bentuk tim selama registrasi belum lewat. */
+    private function joinTeamAction(Period $period, array $eligibility): ?array
+    {
+        $failed = collect($eligibility)->where('passed', false)->count();
+        if ($failed > 0) {
+            // Rincian per syarat ada di halaman Tim Saya; tindakan cukup merangkum.
+            return $this->action(
+                'Prasyarat Capstone belum terpenuhi',
+                $failed.' syarat belum terpenuhi - tim belum dapat didaftarkan. Rincian ada di halaman Tim Saya.',
+                route('mahasiswa.team.show'), 'bad',
+            );
         }
 
-        if (in_array($team->status, ['draft', 'ditolak'], true)) {
-            $actions->push($this->action(
-                $team->status === 'ditolak' ? 'Perbaiki dan ajukan ulang registrasi tim' : 'Lengkapi dan ajukan registrasi tim',
-                $team->status === 'ditolak' && $team->review_notes ? 'Catatan admin: '.$team->review_notes : 'Lengkapi anggota, daerah asal, dan KHS lalu ajukan registrasi.',
-                route('mahasiswa.team.show'), $team->status === 'ditolak' ? 'bad' : 'warn',
-                $period->milestoneOfKind('registrasi_tim')?->due_at,
-            ));
+        $registration = $period->milestoneOfKind('registrasi_tim');
+
+        return $registration?->isPast() ? null : $this->action(
+            'Bentuk tim Capstone',
+            'Daftarkan tim beserta anggotanya di halaman Tim Saya, atau tunggu didaftarkan oleh ketua tim lain.',
+            route('mahasiswa.team.show'), 'neutral', $registration?->due_at,
+        );
+    }
+
+    /** Registrasi tim masih draft atau ditolak. */
+    private function registrationAction(Period $period, Team $team): ?array
+    {
+        if (! in_array($team->status, ['draft', 'ditolak'], true)) {
+            return null;
+        }
+        $rejected = $team->status === 'ditolak';
+
+        return $this->action(
+            $rejected ? 'Perbaiki dan ajukan ulang registrasi tim' : 'Lengkapi dan ajukan registrasi tim',
+            $rejected && $team->review_notes ? 'Catatan admin: '.$team->review_notes : 'Lengkapi anggota, daerah asal, dan KHS lalu ajukan registrasi.',
+            route('mahasiswa.team.show'), $rejected ? 'bad' : 'warn',
+            $period->milestoneOfKind('registrasi_tim')?->due_at,
+        );
+    }
+
+    /** Tim diterima tanpa topik final dan tidak ada pengajuan yang menunggu, selama jendela pengajuan topik terbuka. */
+    private function topicAction(Period $period, Team $team): ?array
+    {
+        if ($team->status !== 'diterima' || $team->final_topic_id || $this->topicPending($team)) {
+            return null;
+        }
+        $independent = $period->milestoneOfKind('pengajuan_topik');
+        $open = collect([$independent, $period->milestoneOfKind('apply_topik_dosen')])->filter(fn (?Milestone $m) => $m?->isOpen());
+        if ($open->isEmpty()) {
+            return null;
         }
 
-        if ($team->status === 'diterima' && ! $team->final_topic_id) {
-            $waiting = $team->independentTopic?->status === 'menunggu' || $team->applications->isNotEmpty();
-            $independent = $period->milestoneOfKind('pengajuan_topik');
-            $bank = $period->milestoneOfKind('apply_topik_dosen');
+        return $this->action(
+            $team->independentTopic?->status === 'ditolak' ? 'Ajukan ulang topik' : 'Ajukan topik Capstone',
+            'Ajukan topik mandiri atau lamar topik dari bank topik dosen.',
+            route($independent?->isOpen() ? 'mahasiswa.topic.index' : 'mahasiswa.bank.index'), 'warn',
+            $open->min('due_at'),
+        );
+    }
 
-            if (! $waiting && ($independent?->isOpen() || $bank?->isOpen())) {
-                $actions->push($this->action(
-                    $team->independentTopic?->status === 'ditolak' ? 'Ajukan ulang topik' : 'Ajukan topik Capstone',
-                    'Ajukan topik mandiri atau lamar topik dari bank topik dosen.',
-                    route($independent?->isOpen() ? 'mahasiswa.topic.index' : 'mahasiswa.bank.index'), 'warn',
-                    collect([$independent, $bank])->filter(fn ($m) => $m?->isOpen())->min('due_at'),
-                ));
-            }
-        }
+    /**
+     * Dokumen yang perlu direvisi atau dikumpulkan. Milestone yang unggahnya belum dibuka (locked) atau sudah lewat
+     * (missed) tidak dapat dikumpulkan, jadi bukan tindakan.
+     *
+     * @return list<array>
+     */
+    private function documentActions(Collection $documents): array
+    {
+        $url = route('mahasiswa.documents.index');
 
-        // Milestone yang unggahnya belum dibuka berstatus "locked", jadi tidak menjadi tindakan.
-        foreach ($documents as $row) {
-            $m = $row['milestone'];
-            if ($row['state'] === 'revisi') {
-                $actions->push($this->action('Revisi '.$m->name, $row['document']->feedback ?: 'Dosen meminta revisi dokumen.', route('mahasiswa.documents.index'), 'bad'));
-            } elseif (in_array($row['state'], ['open', 'missed'], true)) {
-                $actions->push($this->action('Kumpulkan '.$m->name, $row['state'] === 'missed' ? 'Deadline terlewat — unggahan tetap diterima dan ditandai terlambat.' : '', route('mahasiswa.documents.index'), $row['state'] === 'missed' ? 'bad' : 'warn', $m->due_at));
-            }
-        }
+        return $documents->map(fn (array $row) => match ($row['state']) {
+            'revisi' => $this->action('Revisi '.$row['milestone']->name, $row['document']->feedback ?: 'Dosen meminta revisi dokumen.', $url, 'bad'),
+            'open' => $this->action('Kumpulkan '.$row['milestone']->name, '', $url, 'warn', $row['milestone']->due_at),
+            default => null,
+        })->filter()->values()->all();
+    }
 
-        if ($logbook && $logbook['revision'] > 0) {
-            $actions->push($this->action("Revisi {$logbook['revision']} log bimbingan", 'Dosen pembimbing meminta perbaikan isi log.', route('mahasiswa.logbooks.index'), 'bad'));
-        }
+    private function logbookAction(array $logbook): ?array
+    {
+        return $logbook['revision'] > 0
+            ? $this->action("Revisi {$logbook['revision']} log bimbingan", 'Dosen pembimbing meminta perbaikan isi log.', route('mahasiswa.logbooks.index'), 'bad')
+            : null;
+    }
 
-        return $actions;
+    /** Topik mandiri atau lamaran topik dosen tim masih menunggu keputusan. */
+    private function topicPending(Team $team): bool
+    {
+        return $team->independentTopic?->status === 'menunggu' || $team->applications->isNotEmpty();
     }
 
     private function action(string $title, string $detail, string $url, string $tone, ?CarbonInterface $due = null): array

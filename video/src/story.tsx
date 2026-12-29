@@ -7,7 +7,6 @@ import { Bg, Burst, Chip, Cursor, Cut, Giant, Hi, MImg, Plane, RiseLines, clamp0
 
 /** Warna latar tiap adegan — dipakai juga oleh gelombang transisi di Bumper. */
 export const BG = {
-  s1: C.stage,
   s2: "#F3F6F1",
   s3: C.brand,
   s4: "#E6F2EA",
@@ -19,7 +18,6 @@ export const BG = {
 
 /** Titik klik (koordinat layar) tempat gelombang transisi berawal. */
 export const WIPE = {
-  w1: { x: 960, y: 430 },
   w2: { x: 1542, y: 444 },
   w3: { x: 1650, y: 330 },
   w4: { x: 1585, y: 540 },
@@ -50,64 +48,6 @@ const Phone3D: React.FC<{ x: number; y: number; h: number; ry?: number; rx?: num
     </div>
   </div>
 );
-
-const Disc: React.FC<{ d: number; ring?: number }> = ({ d, ring = 6 }) => (
-  <div
-    style={{
-      width: d,
-      height: d,
-      borderRadius: "50%",
-      background: C.white,
-      boxShadow: `0 0 0 ${ring}px ${C.accent}, 0 30px 80px rgba(0,0,0,0.4)`,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-    }}
-  >
-    <Img src={staticFile("brand/telu-mark.png")} style={{ height: d * 0.6 }} />
-  </div>
-);
-
-/* ===================================================================== S1 */
-
-export const S1: React.FC = () => {
-  const f = useCurrentFrame();
-  const disc = pop(f, 2, 20);
-  const letters = "Capstone".split("");
-  const subA = ramp(f, 30, 44) * (1 - ramp(f, 54, 62, (t) => t));
-  const subB = ramp(f, 56, 70);
-  return (
-    <div style={{ position: "absolute", inset: 0, overflow: "hidden", fontFamily: FONT }}>
-      <Bg color={BG.s1} glow={C.stageLift} gx={960} gy={430} />
-      {[0, 1, 2].map((i) => {
-        const p = ramp(f, 10 + i * 9, 50 + i * 9, (t) => 1 - Math.pow(1 - t, 3));
-        const d = 260 + p * 900;
-        return (
-          <div key={i} style={{ position: "absolute", left: 960 - d / 2, top: 430 - d / 2, width: d, height: d, borderRadius: "50%", border: `3px solid ${C.accent}`, opacity: (1 - p) * 0.7 }} />
-        );
-      })}
-      <div style={{ position: "absolute", left: 960 - 130, top: 430 - 130, transform: `scale(${disc})`, opacity: clamp01(disc * 2) }}>
-        <Disc d={260} />
-      </div>
-      <div style={{ position: "absolute", left: 0, right: 0, top: 590, textAlign: "center", fontSize: 190, fontWeight: 800, letterSpacing: "-0.045em", color: C.white, lineHeight: 1 }}>
-        {letters.map((l, i) => {
-          const p = ramp(f, 14 + i * 2.2, 14 + i * 2.2 + 16);
-          return (
-            <span key={i} style={{ display: "inline-block", transform: `translateY(${(1 - p) * 120}px) rotate(${(1 - p) * 8}deg)`, opacity: clamp01(p * 2) }}>
-              {l}
-            </span>
-          );
-        })}
-      </div>
-      <div style={{ position: "absolute", left: 0, right: 0, top: 830, textAlign: "center", fontSize: 42, fontWeight: 500, color: C.softWhite, opacity: subA, transform: `translateY(${(1 - subA) * 14}px)` }}>
-        Dari pendaftaran tim sampai nilai akhir.
-      </div>
-      <div style={{ position: "absolute", left: 0, right: 0, top: 826, textAlign: "center", fontSize: 50, fontWeight: 700, color: C.accent, opacity: subB, transform: `translateY(${(1 - subB) * 14}px)`, letterSpacing: "-0.01em" }}>
-        16 minggu. Satu alur.
-      </div>
-    </div>
-  );
-};
 
 /* ===================================================================== S2 */
 
@@ -556,148 +496,6 @@ export const S7: React.FC = () => {
         <div style={{ width: 52, height: 52, borderRadius: 12, background: C.brand, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, fontWeight: 800, letterSpacing: "0.04em" }}>XLSX</div>
         nilai-capstone-igadis-20261111-093000.xlsx
       </div>
-    </div>
-  );
-};
-
-/* ===================================================================== S8 */
-
-const TEAM = [
-  { name: "Rizki", img: "team/rizky_cut.png", w: 771, h: 1188, cx: 548, top: 496, hh: 584, disc: C.brand, dd: 350, dy: 100, at: 74, rot: -3 },
-  { name: "Via", img: "team/via_cut.png", w: 798, h: 1264, cx: 960, top: 436, hh: 650, disc: C.accent, dd: 400, dy: 135, at: 64, rot: 0 },
-  { name: "Jay", img: "team/jay_cut.png", w: 1135, h: 1801, cx: 1372, top: 500, hh: 590, disc: "#CFF3E2", dd: 360, dy: 122, at: 84, rot: 3 },
-];
-
-const SPARKS = Array.from({ length: 14 }, (_, i) => ({
-  x: 140 + ((i * 397) % 1640),
-  y: 330 + ((i * 211) % 640),
-  d: 10 + ((i * 7) % 16),
-  ph: i * 1.7,
-  plus: i % 3 === 0,
-}));
-
-export const S8: React.FC = () => {
-  const f = useCurrentFrame();
-  const t1 = ramp(f, 4, 24);
-  const t2 = ramp(f, 14, 34);
-  const t3 = ramp(f, 24, 44);
-  const k = ramp(f, 52, 78, EASE_IO);
-  const mix = (a: number, b: number) => lerp(a, b, k);
-  const c1 = ramp(f, 62, 80);
-  const name = "Du Bist Gut Genug";
-  const sway = (ph: number, a = 6) => Math.sin(f / 18 + ph) * a;
-  return (
-    <div style={{ position: "absolute", inset: 0, overflow: "hidden", fontFamily: FONT, textAlign: "center" }}>
-      <Bg color={BG.s8} glow={C.stageLift} gx={960} gy={620} />
-
-      {/* teks raksasa kontur di belakang para figur (kedalaman) */}
-      <div style={{ position: "absolute", left: 0, right: 0, top: 330, opacity: ramp(f, 58, 90) * 0.9, transform: `translateX(${(f - 60) * -0.35}px)`, fontSize: 300, lineHeight: 0.92, fontWeight: 800, letterSpacing: "-0.05em", color: "transparent", WebkitTextStroke: "2px rgba(255,255,255,0.16)", whiteSpace: "nowrap" }}>
-        <div>DU BIST</div>
-        <div style={{ transform: "translateX(120px)" }}>GUT GENUG</div>
-      </div>
-
-      {/* percikan dekoratif */}
-      {SPARKS.map((sp, i) => {
-        const a = ramp(f, 70 + i * 2, 90 + i * 2) * (0.35 + 0.35 * Math.sin(f / 10 + sp.ph));
-        return sp.plus ? (
-          <div key={i} style={{ position: "absolute", left: sp.x, top: sp.y + Math.sin(f / 22 + sp.ph) * 14, width: sp.d * 1.6, height: sp.d * 1.6, opacity: a, color: C.accent, fontSize: sp.d * 2, fontWeight: 800, lineHeight: 1 }}>+</div>
-        ) : (
-          <div key={i} style={{ position: "absolute", left: sp.x, top: sp.y + Math.sin(f / 22 + sp.ph) * 14, width: sp.d, height: sp.d, borderRadius: "50%", background: i % 2 ? C.accent : C.white, opacity: a }} />
-        );
-      })}
-
-      {/* kunci merek */}
-      <div style={{ position: "absolute", top: mix(250, 30), width: "100%", fontSize: mix(168, 84), fontWeight: 800, letterSpacing: "-0.045em", lineHeight: 1.1, color: C.white, opacity: t1, transform: `translateY(${(1 - t1) * 34}px)` }}>Capstone</div>
-      <div style={{ position: "absolute", top: mix(470, 190), width: "100%", fontSize: 34, fontWeight: 500, color: C.softWhite, opacity: t2 * (1 - k), transform: `translateY(${(1 - t2) * 20}px)` }}>
-        Capstone Design &amp; Project · Fakultas Rekayasa Industri
-      </div>
-      <div style={{ position: "absolute", top: mix(560, 128), left: 0, right: 0, display: "flex", justifyContent: "center", opacity: t2, transform: `translateY(${(1 - t2) * 20}px) scale(${mix(1, 0.5)})`, transformOrigin: "50% 0" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 36, background: C.white, padding: "22px 40px", borderRadius: 20, boxShadow: "0 24px 70px rgba(0,0,0,0.4)" }}>
-          <Img src={staticFile("brand/telu-horizontal.png")} style={{ height: 64 }} />
-          <div style={{ width: 2, height: 56, background: "#D8DDD9" }} />
-          <Img src={staticFile("brand/fri-horizontal.png")} style={{ height: 64 }} />
-        </div>
-      </div>
-      <div style={{ position: "absolute", top: 740, width: "100%", fontSize: 46, fontWeight: 700, letterSpacing: "-0.01em", color: C.accent, opacity: t3 * (1 - k), transform: `translateY(${(1 - t3) * 20}px)` }}>16 minggu. Satu alur.</div>
-
-      {/* judul kredit */}
-      <div style={{ position: "absolute", top: 236, width: "100%", fontSize: 22, fontWeight: 600, letterSpacing: "0.36em", color: C.faintWhite, opacity: c1 }}>CREATED BY</div>
-      <div style={{ position: "absolute", top: 268, width: "100%", fontSize: 104, fontWeight: 800, letterSpacing: "-0.04em", color: C.white, lineHeight: 1.05 }}>
-        {name.split("").map((ch, i) => {
-          const p = ramp(f, 66 + i * 1.5, 66 + i * 1.5 + 14);
-          return (
-            <span key={i} style={{ display: "inline-block", whiteSpace: "pre", transform: `translateY(${(1 - p) * 70}px)`, opacity: clamp01(p * 2) }}>
-              {ch}
-            </span>
-          );
-        })}
-      </div>
-
-      {/* tim: potongan foto tanpa latar di atas cakram warna */}
-      {TEAM.map((p, i) => {
-        const dIn = pop(f, p.at - 8, 18);
-        const fIn = pop(f, p.at, 24);
-        const w = (p.hh * p.w) / p.h;
-        const bob = sway(i * 2);
-        return (
-          <React.Fragment key={p.name}>
-            <div
-              style={{
-                position: "absolute",
-                left: p.cx - p.dd / 2,
-                top: p.top + p.dy - p.dd / 2 + bob * 0.5,
-                width: p.dd,
-                height: p.dd,
-                borderRadius: "50%",
-                background: p.disc,
-                transform: `scale(${clamp01(dIn) * (1 + Math.sin(f / 14 + i) * 0.02)})`,
-                boxShadow: `0 0 0 10px ${p.disc}33, 0 30px 80px rgba(0,0,0,0.35)`,
-                opacity: clamp01(dIn * 2),
-              }}
-            />
-            <div
-              style={{
-                position: "absolute",
-                left: p.cx - p.dd / 2 - 26,
-                top: p.top + p.dy - p.dd / 2 - 26 + bob * 0.5,
-                width: p.dd + 52,
-                height: p.dd + 52,
-                borderRadius: "50%",
-                border: "2px dashed rgba(255,255,255,0.35)",
-                transform: `rotate(${f * (i % 2 ? -0.6 : 0.6)}deg) scale(${clamp01(dIn)})`,
-                opacity: clamp01(dIn * 2) * 0.8,
-              }}
-            />
-            <Img
-              src={staticFile(p.img)}
-              style={{
-                position: "absolute",
-                left: p.cx - w / 2,
-                top: p.top,
-                width: w,
-                height: p.hh,
-                transform: `translateY(${(1 - clamp01(fIn)) * 760 + bob}px) rotate(${p.rot * (1 - clamp01(fIn) * 0.5)}deg) scale(${0.9 + 0.1 * fIn})`,
-                transformOrigin: "50% 100%",
-                opacity: clamp01(fIn * 3),
-                filter: "drop-shadow(0 20px 36px rgba(0,0,0,0.45))",
-              }}
-            />
-            <div
-              style={{
-                position: "absolute",
-                left: p.cx - 110,
-                top: 958,
-                width: 220,
-                textAlign: "center",
-                transform: `translateY(${(1 - clamp01(pop(f, p.at + 18, 16))) * 60}px) scale(${pop(f, p.at + 18, 16)})`,
-                opacity: clamp01(pop(f, p.at + 18, 16) * 2),
-              }}
-            >
-              <span style={{ display: "inline-block", padding: "10px 30px", borderRadius: 999, background: C.white, color: C.ink, fontSize: 36, fontWeight: 800, letterSpacing: "-0.01em", boxShadow: "0 14px 34px rgba(0,0,0,0.35)" }}>{p.name}</span>
-            </div>
-          </React.Fragment>
-        );
-      })}
     </div>
   );
 };

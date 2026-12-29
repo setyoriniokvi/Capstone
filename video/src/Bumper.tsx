@@ -4,7 +4,8 @@ import { Audio } from "@remotion/media";
 import timeline from "./timeline.json";
 import { fontsReady } from "./fonts";
 import { C, EASE_IO, FONT } from "./theme";
-import { BG, S1, S2, S3, S4, S5, S6, S7, S8, WIPE } from "./story";
+import { S1, S8 } from "./sicapsi";
+import { BG, S2, S3, S4, S5, S6, S7, WIPE } from "./story";
 import { BACK, clamp01, ramp } from "./kit";
 
 const S = timeline.scenes;
@@ -14,7 +15,6 @@ const len = (k: keyof typeof S) => S[k][1] - S[k][0];
 
 /** Lingkaran berwarna latar adegan berikutnya yang membesar dari titik klik, lalu adegan berganti. */
 const WIPES: { end: number; x: number; y: number; color: string }[] = [
-  { end: S.s2[0], ...WIPE.w1, color: BG.s2 },
   { end: S.s3[0], ...WIPE.w2, color: BG.s3 },
   { end: S.s4[0], ...WIPE.w3, color: BG.s4 },
   { end: S.s5[0], ...WIPE.w4, color: BG.s5 },
@@ -58,7 +58,7 @@ const NX = (w: number) => DOCK.x + 262 + (w - 1) * 50;
 
 const Dock: React.FC = () => {
   const f = useCurrentFrame();
-  const inP = ramp(f, 56, 76, BACK) * (1 - ramp(f, S.s8[0] + 48, S.s8[0] + 62, (t) => t));
+  const inP = ramp(f, 72, 90, BACK) * (1 - ramp(f, S.s8[0], S.s8[0] + 7, (t) => t));
   const w = ribbonW(f);
   const wi = Math.round(w);
   const cx = NX(w);

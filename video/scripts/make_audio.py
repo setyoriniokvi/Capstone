@@ -116,6 +116,7 @@ if n_vo:
     print("VO baris:", n_vo)
 
 mix = np.tanh(mix * 1.1) / np.tanh(1.1)
+mix *= np.clip((N - np.arange(N)) / (.45 * SR), 0, 1)  # akor penutup tidak terpotong di frame terakhir
 mix *= 0.89 / max(1e-6, np.abs(mix).max())
 # stereo: lebarkan sedikit dengan jeda Haas
 L = mix; R = np.concatenate([np.zeros(int(.0006 * SR)), mix[:-int(.0006 * SR)]])

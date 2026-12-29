@@ -4,8 +4,8 @@
     {
       "id": "01-hook",
       "f": 8,
-      "max": 72,
-      "text": "Enam belas minggu... satu alur yang rapi."
+      "max": 62,
+      "text": "Enam belas minggu... satu alur. Sicapsi."
     },
     {
       "id": "02-admin",
@@ -44,16 +44,16 @@
       "text": "Nilai akhir terekap, siap diekspor ke iGadis."
     },
     {
-      "id": "08-outro",
-      "f": 757,
-      "max": 70,
-      "text": "Capstone. Enam belas minggu, satu alur."
+      "id": "09-kredit",
+      "f": 754,
+      "max": 55,
+      "text": "Dibuat oleh Du Bist Gut Genug."
     },
     {
-      "id": "09-kredit",
-      "f": 831,
-      "max": 62,
-      "text": "Dibuat oleh Du Bist Gut Genug."
+      "id": "08-outro",
+      "f": 836,
+      "max": 60,
+      "text": "Kunjungi Sicapsi titik kom."
     }
   ]
 }

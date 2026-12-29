@@ -1,4 +1,4 @@
-# Naskah Voice-over — Bumper Capstone (30 detik)
+# Naskah Voice-over — Bumper Sicapsi (30 detik)
 
 Bahasa Indonesia santai (bukan gaya pembaca berita), seperti orang yang sedang cerita ke teman. Total sekitar 20 detik bicara; sisanya jeda & musik.
 
@@ -6,15 +6,15 @@ Bahasa Indonesia santai (bukan gaya pembaca berita), seperti orang yang sedang c
 
 | # | Mulai | Maks. | Adegan | Naskah | Arahan ekspresi |
 |---|---|---|---|---|---|
-| 1 | 00:00.27 | 2.4 dtk | Intro · logo & judul | **Enam belas minggu... satu alur yang rapi.** | Tenang dan sedikit penasaran, seperti membuka cerita. Jeda ringan di "...", lalu "satu alur" sedikit ditekan. |
-| 2 | 00:03.07 | 3.9 dtk | Admin menerima tim | **Syarat dicek otomatis, keputusan akhir... tetap di tangan admin.** | Mantap, yakin. Jeda singkat sebelum "tetap di tangan admin", nada turun, meyakinkan. |
-| 3 | 00:07.73 | 2.7 dtk | Dashboard mahasiswa + ponsel | **Mahasiswa bisa lihat semuanya, dalam satu layar.** | Ringan, bersahabat, agak tersenyum. "satu layar" naik sedikit. |
-| 4 | 00:11.07 | 3.5 dtk | Dosen menyetujui bimbingan | **Bimbingan disetujui dosen, progres tim langsung naik. Bahkan di HP.** | Dua napas: kalimat pertama santai, "Bahkan di HP." pendek dan kagum. |
-| 5 | 00:14.93 | 3.3 dtk | Rubrik jadi nilai | **Nilai? Dihitung otomatis dari rubrik. Dosen tinggal mengisi, selesai.** | "Nilai?" seperti bertanya ke penonton, dijawab santai. "selesai" pendek, mantap. |
-| 6 | 00:18.87 | 3.5 dtk | Email pengingat ke dosen | **Ada dosen yang telat menilai? Tenang... pengingatnya terkirim otomatis lewat email.** | Sedikit usil di "telat menilai?", lalu lega di "Tenang...". |
-| 7 | 00:22.87 | 2.2 dtk | Rekap nilai + ekspor iGadis | **Nilai akhir terekap, siap diekspor ke iGadis.** | Cepat dan puas, seperti pekerjaan beres. "iGadis" jelas. |
-| 8 | 00:25.40 | 2.3 dtk | Penutup & lockup | **Capstone. Enam belas minggu, satu alur.** | Hangat dan percaya diri. "Capstone." berdiri sendiri, jeda, sisanya mengalun turun. |
-| 9 | 00:27.87 | 2.1 dtk | Kredit tim | **Dibuat oleh Du Bist Gut Genug.** | Bangga tapi rendah hati, tersenyum di suara. Nama tim diucapkan perlahan dan jelas. |
+| 1 | 00:00.27 | 2.1 dtk | Pembuka · 16 irisan menyatu jadi logo | **Enam belas minggu... satu alur. Sicapsi.** | Tenang, seperti membuka cerita. "Sicapsi" tepat saat logonya terbaca, jelas dan hangat. |
+| 2 | 00:03.27 | 3.9 dtk | Admin menerima tim | **Syarat dicek otomatis, keputusan akhir... tetap di tangan admin.** | Mantap, yakin. Jeda singkat sebelum "tetap di tangan admin", nada turun, meyakinkan. |
+| 3 | 00:07.77 | 2.7 dtk | Dashboard mahasiswa + ponsel | **Mahasiswa bisa lihat semuanya, dalam satu layar.** | Ringan, bersahabat, agak tersenyum. "satu layar" naik sedikit. |
+| 4 | 00:10.90 | 3.5 dtk | Dosen menyetujui bimbingan | **Bimbingan disetujui dosen, progres tim langsung naik. Bahkan di HP.** | Dua napas: kalimat pertama santai, "Bahkan di HP." pendek dan kagum. |
+| 5 | 00:14.77 | 3.6 dtk | Rubrik jadi nilai | **Nilai? Dihitung otomatis dari rubrik, rumusnya bisa disesuaikan.** | "Nilai?" seperti bertanya ke penonton, dijawab santai. "selesai" pendek, mantap. |
+| 6 | 00:18.70 | 3.5 dtk | Email pengingat ke dosen | **Ada dosen yang telat menilai? Tenang... pengingatnya terkirim otomatis lewat email.** | Sedikit usil di "telat menilai?", lalu lega di "Tenang...". |
+| 7 | 00:22.70 | 2.2 dtk | Rekap nilai + ekspor iGadis | **Nilai akhir terekap, siap diekspor ke iGadis.** | Cepat dan puas, seperti pekerjaan beres. "iGadis" jelas. |
+| 8 | 00:25.13 | 1.8 dtk | Kredit tim | **Dibuat oleh Du Bist Gut Genug.** | Bangga tapi rendah hati. Nama tim diucapkan jelas. |
+| 9 | 00:27.87 | 2.0 dtk | Penutup · klik sicapsi.com | **Kunjungi Sicapsi titik kom.** | Mengajak, tersenyum. Ucapkan "titik kom" jelas; selesai tepat saat tombol diklik. |
 
 ## Tips rekaman
 
